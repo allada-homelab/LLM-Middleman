@@ -10,12 +10,16 @@
 
   "initializeCommand": ".devcontainer/initialize",
 
+  // SSH: the host's agent, never its key files — anything in here (including
+  // bypass-mode agents) can sign with the host key but not copy it. VS Code
+  // forwards its own agent on top; this one serves the CLI / `devcontainer exec`.
+  // Unset on the host → /dev/null and post-create.sh warns.
+  // -v, not a "mounts" entry: Docker Desktop shares a host Unix socket only
+  // through -v; --mount type=bind fails with "bind source path does not exist:
+  // /socket_mnt/..." unless another running container already holds the socket.
+  "runArgs": ["-v", "${localEnv:SSH_AUTH_SOCK:/dev/null}:/ssh-agent.sock"],
+
   "mounts": [
-    // SSH: the host's agent, never its key files — anything in here (including
-    // bypass-mode agents) can sign with the host key but not copy it. VS Code
-    // forwards its own agent on top; this one serves the CLI / `devcontainer exec`.
-    // Unset on the host → /dev/null and post-create.sh warns.
-    "source=${localEnv:SSH_AUTH_SOCK:/dev/null},target=/ssh-agent.sock,type=bind",
     // Container-owned ~/.ssh so known_hosts is writable and survives rebuilds.
     "source=llm-middleman-ssh-${devcontainerId},target=/home/vscode/.ssh,type=volume",
     // Hosts the host already trusts, read-only, as a second trust file.

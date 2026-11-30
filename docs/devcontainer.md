@@ -116,6 +116,8 @@ so your host `~/.ssh/config` is not used either.
 - **The CLI does not forward anything** (`devcontainer exec`, `docker exec`, agents), so
   `devcontainer.json` bind-mounts the socket in `$SSH_AUTH_SOCK` at `/ssh-agent.sock`
   and sets `SSH_AUTH_SOCK` in `containerEnv`, where every process sees it.
+  Docker Desktop hands the socket over owned by root, so `post-start.sh` chowns it
+  to the container user on every start; on a native Linux engine it is left alone.
   `.devcontainer/initialize` refuses to start when `SSH_AUTH_SOCK` is set but empty or
   names something that is not a live socket, and warns (then mounts `/dev/null`) when it
   is unset — fine for CI. No agent running on the host? Source the script in

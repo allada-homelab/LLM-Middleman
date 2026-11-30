@@ -8,6 +8,16 @@ echo "==> Syncing Python dependencies to uv.lock..."
 uv sync --locked --all-groups --all-extras ||
     echo "WARNING: uv sync --locked failed — uv.lock is stale or unreadable; run \`uv lock\` and \`just sync\`" >&2
 
+# Docker Desktop presents the bound host socket as root:root 0660, so this user
+# cannot connect until it owns it. Every start, not just create: that ownership is
+# Docker Desktop VM state, not the container's. Root-owned only: on a native Linux
+# engine the socket IS the host's, and a chown there takes the agent away from the
+# host user. /ssh-agent.sock, not $SSH_AUTH_SOCK: VS Code points that at its own.
+if [ -S /ssh-agent.sock ] && [ "$(id -u)" != 0 ] && [ "$(stat -c %u /ssh-agent.sock)" = 0 ]; then
+    sudo chown "$(id -u)" /ssh-agent.sock ||
+        echo "WARNING: could not chown /ssh-agent.sock — ssh from this user cannot reach the host agent" >&2
+fi
+
 # Warn only. A bind mount re-resolves its source path on every container START, so
 # with a stable host socket path a stop+start heals a dead agent; only a changed
 # path needs a recreate.
