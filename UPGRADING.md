@@ -3,7 +3,7 @@
 This project was generated from
 [allada-homelab/python-template](https://github.com/allada-homelab/python-template)
 with [Copier](https://copier.readthedocs.io/). Pull template improvements with
-`copier update`.
+`copier update --trust`.
 
 ## How it works
 
@@ -20,7 +20,7 @@ copier update --trust
 ```
 
 - `--trust` is required because the template runs post-generation tasks (`uv sync`,
-  `ruff format`, and on first copy the `.env` bootstrap). Without it copier aborts rather than
+  `ruff format`). Without it copier aborts rather than
   skipping them.
 - If `pyproject.toml` changed, re-lock before running the gate: `uv sync --all-groups
   --all-extras` (the update merges the manifest but `uv.lock` is `_skip_if_exists`, so it
@@ -35,7 +35,7 @@ press enter to keep one. There is no `--defaults=false`; the switches are:
 ```bash
 copier update --trust                     # re-prompt everything (pre-filled)
 copier update --trust --skip-answered     # keep every stored answer, no prompts
-copier update --trust --ask 'include_*'   # re-ask only the matching questions
+copier update --trust --skip-answered --ask 'include_*'  # re-ask only matching questions
 ```
 
 ## Conflicts
@@ -43,7 +43,7 @@ copier update --trust --ask 'include_*'   # re-ask only the matching questions
 Files you've edited that the template also changed produce standard merge conflicts
 (or `.rej` reject files for non-mergeable hunks). Resolve them as you would a git
 merge, delete any `.rej` files, then commit. Files listed under the template's
-`_skip_if_exists` (e.g. `uv.lock`, `.env`, `README.md`, `CHANGELOG.md`) are never
+`_skip_if_exists` (e.g. `uv.lock`, `README.md`, `CHANGELOG.md`, `LICENSE`) are never
 overwritten.
 
 ## Heavy escape hatch

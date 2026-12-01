@@ -5,23 +5,27 @@
   "image": "mcr.microsoft.com/devcontainers/python:3-3.14-trixie",
   "init": true,
 
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind,consistency=cached",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 
   "initializeCommand": ".devcontainer/initialize",
 
+  // SSH: the host's agent, never its key files — anything in here (including
+  // bypass-mode agents) can sign with the host key but not copy it. VS Code
+  // forwards its own agent on top; this one serves the CLI / `devcontainer exec`.
+  // Unset on the host → /dev/null and post-create.sh warns.
+  // -v, not a "mounts" entry: Docker Desktop shares a host Unix socket only
+  // through -v; --mount type=bind fails with "bind source path does not exist:
+  // /socket_mnt/..." unless another running container already holds the socket.
+  "runArgs": ["-v", "${localEnv:SSH_AUTH_SOCK:/dev/null}:/ssh-agent.sock"],
+
   "mounts": [
-    // SSH: the host's agent, never its key files — anything in here (including
-    // bypass-mode agents) can sign with the host key but not copy it. VS Code
-    // forwards its own agent on top; this one serves the CLI / `devcontainer exec`.
-    // Unset on the host → /dev/null and post-create.sh warns.
-    "source=${localEnv:SSH_AUTH_SOCK:/dev/null},target=/ssh-agent.sock,type=bind",
     // Container-owned ~/.ssh so known_hosts is writable and survives rebuilds.
     "source=llm-middleman-ssh-${devcontainerId},target=/home/vscode/.ssh,type=volume",
     // Hosts the host already trusts, read-only, as a second trust file.
-    // HOME ‖ USERPROFILE: normally only one is set; under Git Bash/MSYS both can be.
-    // An empty or missing source is a hard mount error, not a bind of the host root.
-    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh/known_hosts,target=/home/vscode/.ssh/known_hosts.host,type=bind,readonly",
+    // Staged by .devcontainer/initialize into .known_hosts.host so Git Bash / MSYS
+    // (where both HOME and USERPROFILE are set) never produces a concatenated path.
+    "source=${localWorkspaceFolder}/.devcontainer/.known_hosts.host,target=/home/vscode/.ssh/known_hosts.host,type=bind,readonly",
     // GitHub's published host keys, pinned in the repo (api.github.com/meta
     // ssh_keys), so github.com is verified with no trust-on-first-use.
     "source=${localWorkspaceFolder}/.devcontainer/ssh_known_hosts,target=/etc/ssh/ssh_known_hosts,type=bind,readonly",
@@ -61,12 +65,17 @@
   ],
 
   "features": {
+    // Kept although the template gates it on service/integration tests: the
+    // scripts/e2e rig runs throwaway HA/ollama/n8n containers with `docker run`.
     // The host's Docker socket is root on the host for anything in here, agents
     // included. Accepted risk: see "Docker socket" in docs/devcontainer.md.
-    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": { "moby": false },
+    // dockerDashComposeVersion none: `docker compose` still comes from apt
+    // (docker-compose-plugin); this only skips the standalone binary's GitHub-release
+    // download, whose unchecked .sha256 fetch fails the build when that download flakes.
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": { "moby": false, "dockerDashComposeVersion": "none" },
     // Pinned: the option defaults to `latest`. Same uv as the template's service
     // Dockerfile; nothing bumps it automatically.
-    "ghcr.io/va-h/devcontainers-features/uv:1": { "version": "0.12.1", "shellautocompletion": true },
+    "ghcr.io/va-h/devcontainers-features/uv:1": { "version": "0.13.10", "shellautocompletion": true },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Local Feature: the official ghcr.io/anthropics/devcontainer-features/claude-code
     // has no version option, and AGENTS.md is only read by Claude Code >= 2.1.277.
@@ -99,10 +108,7 @@
     "LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}"
   },
 
-  "onCreateCommand": "sudo chown vscode:vscode /workspaces /home/vscode/.claude /home/vscode/.codex /home/vscode/.ssh /home/vscode/.cache /home/vscode/.cache/uv /home/vscode/.cache/pre-commit ${containerWorkspaceFolder}/.venv && .devcontainer/post-create.sh",
-  // Mirrors post-create.sh and CI: --all-extras, or optional-extra imports resolve
-  // in CI and not in here.
-  "updateContentCommand": "uv sync --locked --all-groups --all-extras",
+  "onCreateCommand": "sudo chown vscode:vscode /workspaces /home/vscode/.claude /home/vscode/.codex /home/vscode/.ssh /home/vscode/.cache /home/vscode/.cache/uv /home/vscode/.cache/pre-commit \"${containerWorkspaceFolder}/.venv\" && .devcontainer/post-create.sh",
   "postStartCommand": ".devcontainer/post-start.sh",
 
   "customizations": {
@@ -111,7 +117,7 @@
         "anthropic.claude-code",
         "ms-python.python",
         "ms-python.debugpy",
-        "detachhead.basedpyright",
+        "astral-sh.ty",
         "charliermarsh.ruff",
         "tamasfe.even-better-toml",
         "mikestead.dotenv",

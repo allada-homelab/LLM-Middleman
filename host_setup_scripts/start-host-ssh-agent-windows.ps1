@@ -1,10 +1,13 @@
 Param(
     [string]$KeyPath,
-    [int]$Lifetime = 3600,
     [switch]$Quiet
 )
 
 $prefix = "[setup-ssh-agent]"
+$sshAdd = Join-Path $env:SystemRoot "System32\OpenSSH\ssh-add.exe"
+if (-not (Test-Path $sshAdd)) {
+    $sshAdd = "ssh-add"
+}
 
 function Write-Status($msg) {
     if (-not $Quiet) { Write-Host "$prefix $msg" }
@@ -45,14 +48,14 @@ Write-Status "ssh-agent service is running. Checking keys..."
 #   0 = agent has keys
 #   1 = agent running, no keys
 #   2 = cannot contact agent
-$null = ssh-add -l 2>&1
+$null = & $sshAdd -l 2>&1
 $status = $LASTEXITCODE
 
 if ($status -eq 0) {
     Write-Status "Agent already has keys loaded."
     if (-not $Quiet) {
         # Re-run to display the key list (first call was discarded)
-        ssh-add -l
+        & $sshAdd -l
     }
     exit 0
 }
@@ -63,10 +66,12 @@ if ($status -eq 2) {
     exit 1
 }
 
-# status 1: agent running, no keys
-Write-Status "No keys loaded. Adding key(s) (lifetime=${Lifetime}s)..."
+# status 1: agent running, no keys.
+# Win32-OpenSSH persists keys in the Windows Registry via DPAPI and rejects `-t`
+# ("agent refused operation"); remove keys later with `ssh-add -D`.
+Write-Status "No keys loaded. Adding key(s)..."
 
-$addArgs = @("-t", "$Lifetime")
+$addArgs = @()
 if ($KeyPath) {
     if (-not (Test-Path $KeyPath)) {
         Write-Err "Key file not found: $KeyPath"
@@ -75,7 +80,7 @@ if ($KeyPath) {
     $addArgs += $KeyPath
 }
 
-ssh-add @addArgs
+& $sshAdd @addArgs
 
 if ($LASTEXITCODE -ne 0) {
     Write-Err "'ssh-add' failed (exit code $LASTEXITCODE). Check your key path or passphrase."

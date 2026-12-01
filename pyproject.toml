@@ -24,6 +24,7 @@ dev = [
     "pytest-homeassistant-custom-component",
     "pyturbojpeg==1.8.3",  # ai_task imports camera, which imports turbojpeg; pinned to HA 2026.7–2026.10 package_constraints
     "ruff>=0.16.1",
+    "ty>=1.0",
 ]
 
 [tool.uv]
@@ -42,6 +43,17 @@ branch = true
 fail_under = 94
 show_missing = true
 skip_covered = true
+
+# ty: the editor's language server and a non-blocking CI check; basedpyright
+# (pyrightconfig.json) stays the gate. Same files as pyrightconfig.json's include.
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.src]
+include = [
+    "custom_components/llm_middleman",
+    "tests",
+]
 
 [tool.ruff]
 target-version = "py314"  # lint against the minimum supported Python (requires-python >=3.14.2), not the dev runtime

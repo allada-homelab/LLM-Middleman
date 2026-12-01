@@ -11,3 +11,6 @@
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Generated: collapsed in PR diffs and left out of GitHub's language stats.
+uv.lock linguist-generated=true

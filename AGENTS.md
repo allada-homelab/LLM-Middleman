@@ -95,7 +95,7 @@ This is a **HACS custom integration, not a pip package** — there is intentiona
   `hacs.json` minimum — plus pre-commit and a full-history gitleaks scan), `validate.yml`
   (hassfest + HACS validation), and `release.yml` (on a `vX.Y.Z` tag: checks the tag
   against `manifest.json` and `CHANGELOG.md`, then creates the GitHub release).
-- `pyproject.toml` — dev dependencies and tool config (ruff, basedpyright, pytest);
+- `pyproject.toml` — dev dependencies and tool config (ruff, basedpyright, ty, pytest);
   `pyrightconfig.json` scopes the type-check to `custom_components/llm_middleman` + `tests`.
 - `justfile` — the task runner; every routine command has a recipe.
 - `.claude/` — project hooks and settings (committed, except `settings.local.json`).
