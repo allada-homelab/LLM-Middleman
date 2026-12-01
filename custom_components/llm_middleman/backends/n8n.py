@@ -180,7 +180,9 @@ class N8nAdapter(BackendAdapter):
 
         session = async_get_clientsession(hass)
         # The configured auth rides along for proxies that guard OPTIONS with the same credential.
-        headers = {**cls(hass, session, data)._request_headers(), "Origin": f"{parsed.scheme}://{parsed.netloc}"}
+        # Same-class access from a classmethod, on an instance built only to reuse the auth headers.
+        request_headers = cls(hass, session, data)._request_headers()  # noqa: SLF001
+        headers = {**request_headers, "Origin": f"{parsed.scheme}://{parsed.netloc}"}
         try:
             async with session.options(
                 url, headers=headers, timeout=aiohttp.ClientTimeout(total=DEFAULT_TIMEOUT)

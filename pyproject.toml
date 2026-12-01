@@ -55,6 +55,22 @@ include = [
     "tests",
 ]
 
+[tool.ty.rules]
+# Off-by-default rules that cover basedpyright strict checks.
+missing-type-argument = "error"
+redundant-condition-strict = "error"
+blanket-ignore-comment = "error"
+possibly-missing-attribute = "error"
+possibly-unresolved-reference = "error"
+possibly-missing-import = "error"
+disjoint-cast = "error"
+dynamic-function-decorator-return = "error"
+
+[tool.ty.terminal]
+# Warning-level rules (deprecated, unused-awaitable, redundant-cast, unused
+# ignores) only block when warnings fail the run.
+error-on-warning = true
+
 [tool.ruff]
 target-version = "py314"  # lint against the minimum supported Python (requires-python >=3.14.2), not the dev runtime
 line-length = 120
@@ -75,6 +91,11 @@ select = [
     "SIM",    # flake8-simplify
     "TID",    # flake8-tidy-imports
     "RUF",    # ruff-specific rules
+    # Strictness ty does not enforce (it has no strict mode): parameter and public
+    # return annotations, private access, coded type-ignores, implicit concatenation,
+    # self/cls names. Private returns and __init__ stay inferred, as basedpyright allows.
+    "ANN001", "ANN002", "ANN003", "ANN201", "ANN205", "ANN206", "SLF001", "PGH003",
+    "ISC001", "N804", "N805",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -83,7 +104,11 @@ select = [
     "S105",   # hardcoded test secrets in fixtures are OK
     "S106",   # same — test secrets passed as kwargs
     "S107",   # same — test secrets as defaults
+    "SLF001", # tests may touch private members
 ]
+# The live e2e driver is test-shaped: it drives the adapter and entity internals directly,
+# as tests/ does (basedpyright leaves reportPrivateUsage off there, and scripts/ is outside its scope).
+"scripts/e2e/**/*.py" = ["SLF001"]
 "**/__init__.py" = [
     "F401",   # re-exports look unused to pyflakes
 ]
