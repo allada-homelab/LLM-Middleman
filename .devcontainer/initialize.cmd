@@ -18,6 +18,10 @@ if exist "%USERPROFILE%\.ssh\known_hosts\" (
     exit /b 1
 )
 if not exist "%USERPROFILE%\.ssh\known_hosts" type nul > "%USERPROFILE%\.ssh\known_hosts"
+if exist "%USERPROFILE%\.gitconfig\" (
+    echo initialize: "%USERPROFILE%\.gitconfig" is a directory, not a file. Remove it and start the container again. 1>&2
+    exit /b 1
+)
 if not exist "%USERPROFILE%\.gitconfig" type nul > "%USERPROFILE%\.gitconfig"
 
 set "DC=%~dp0"
@@ -54,6 +58,7 @@ rem `if exist "path\"` (trailing backslash) is the directory test that keeps the
 rem apart.
 call :replace "%DC%\.gitcommon" || exit /b 1
 call :replace "%DC%\.gitentry" || exit /b 1
+if not exist "%WS%\.venv" mkdir "%WS%\.venv"
 
 rem Junction, not a symlink: /J needs no administrator rights or developer mode.
 mklink /J "%DC%\.gitcommon" "%COMMON%" >nul
@@ -85,6 +90,9 @@ rem there with no user.email. Flatten the host's effective global config into it
 rem .devcontainer/initialize carries the full reasoning and must stay in step.
 rem Values containing `!` are mangled by delayed expansion — untested, like the
 rem rest of this file; post-create.sh warns when no identity survived the copy.
+call :replace "%DC%\.known_hosts.host" || exit /b 1
+copy /y "%USERPROFILE%\.ssh\known_hosts" "%DC%\.known_hosts.host" >nul
+
 call :replace "%DC%\.gitconfig.host" || exit /b 1
 type nul > "%DC%\.gitconfig.host"
 rem Listed to a file first: `for /f` over a command cannot see git's exit code, and
@@ -121,11 +129,32 @@ rem /etc/gitconfig, and a copied `gh auth setup-git` block clears that list
 rem (blank `helper =`) and names a host-only binary. Other credential.*
 rem keys (useHttpPath) still come across. See initialize.
 if /i "!CFGKEY:~0,11!"=="credential." if /i "!CFGKEY:~-7!"==".helper" exit /b 0
-rem Keys naming host binaries (delta and the like) break `git log` / `add -p`.
+rem Keys naming host binaries or host paths break inside the container.
 if /i "!CFGKEY!"=="core.pager" exit /b 0
 if /i "!CFGKEY:~0,6!"=="pager." exit /b 0
 if /i "!CFGKEY!"=="interactive.difffilter" exit /b 0
-git config -f "%DC%\.gitconfig.host" --add "!CFGKEY!" "!CFGVAL!" >nul
+if /i "!CFGKEY!"=="core.hookspath" exit /b 0
+if /i "!CFGKEY!"=="core.excludesfile" exit /b 0
+if /i "!CFGKEY!"=="core.sshcommand" exit /b 0
+if /i "!CFGKEY!"=="core.askpass" exit /b 0
+if /i "!CFGKEY!"=="gpg.program" exit /b 0
+if /i "!CFGKEY!"=="gpg.ssh.program" exit /b 0
+if /i "!CFGKEY!"=="commit.template" exit /b 0
+rem Drivers git runs on demand. All of filter.* goes: a kept filter.lfs.required without git-lfs fails LFS checkouts.
+if /i "!CFGKEY:~0,7!"=="filter." exit /b 0
+if /i "!CFGKEY!"=="core.fsmonitor" exit /b 0
+if /i "!CFGKEY!"=="diff.external" exit /b 0
+if /i "!CFGKEY:~0,5!"=="diff." if /i "!CFGKEY:~-9!"==".textconv" exit /b 0
+if /i "!CFGKEY:~0,5!"=="diff." if /i "!CFGKEY:~-8!"==".command" exit /b 0
+if /i "!CFGKEY:~0,6!"=="merge." if /i "!CFGKEY:~-7!"==".driver" exit /b 0
+if /i "!CFGKEY:~0,9!"=="difftool." if /i "!CFGKEY:~-4!"==".cmd" exit /b 0
+if /i "!CFGKEY:~0,9!"=="difftool." if /i "!CFGKEY:~-5!"==".path" exit /b 0
+if /i "!CFGKEY:~0,10!"=="mergetool." if /i "!CFGKEY:~-4!"==".cmd" exit /b 0
+if /i "!CFGKEY:~0,10!"=="mergetool." if /i "!CFGKEY:~-5!"==".path" exit /b 0
+if /i "!CFGKEY!"=="gpg.ssh.defaultkeycommand" exit /b 0
+if /i "!CFGKEY!"=="http.extraheader" exit /b 0
+if /i "!CFGKEY:~0,5!"=="http." if /i "!CFGKEY:~-12!"==".extraheader" exit /b 0
+git config -f "%DC%\.gitconfig.host" --add -- "!CFGKEY!" "!CFGVAL!" >nul
 if errorlevel 1 echo initialize: could not copy git config "!CFGKEY!" to "%DC%\.gitconfig.host". 1>&2
 exit /b 0
 

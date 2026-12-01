@@ -94,7 +94,8 @@ changelog section as the notes (skipped if the release already exists).
 
 Write tests test-first when fixing a bug (a failing test that reproduces it, then
 the fix). Keep new code fully type-annotated — `basedpyright` runs in strict mode
-and untyped defs will fail the gate.
+and untyped defs will fail the gate. CI also runs `ty check` (the editor's language
+server) as a non-blocking step; its findings appear as PR annotations.
 
 ## Pull requests
 

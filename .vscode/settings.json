@@ -4,7 +4,6 @@
   "python.languageServer": "None",
   "python.testing.pytestEnabled": true,
 
-  "basedpyright.analysis.diagnosticMode": "openFilesOnly",
   "ruff.configurationPreference": "filesystemFirst",
 
   "editor.formatOnSave": true,

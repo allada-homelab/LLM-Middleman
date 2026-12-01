@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# uv-tool shims and `uv python install --default` symlinks land in ~/.local/bin;
+# export explicitly so manual `docker exec` runs (which skip remoteEnv) find them.
+export PATH="$HOME/.local/bin:$PATH"
+
 echo "==> Configuring git defaults..."
 if [ -f /home/vscode/.gitconfig.host ]; then
     git config --global include.path /home/vscode/.gitconfig.host
@@ -16,7 +20,8 @@ git config --global --includes --get core.autocrlf &>/dev/null || git config --g
 git config --global --includes --get core.eol &>/dev/null || git config --global core.eol lf
 git config --global --includes --get init.defaultBranch &>/dev/null || git config --global init.defaultBranch main
 git config --global --includes --get core.editor &>/dev/null || git config --global core.editor "vim"
-git config --global --add safe.directory '*'
+git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '*' ||
+    git config --global --add safe.directory '*'
 # The container mounts the git common dir but not the host paths the sibling
 # worktrees live at, so a linked worktree that is alive and well on the host still
 # reads as `prunable` in here. `git gc` prunes worktrees, and this is the only knob
@@ -56,7 +61,7 @@ echo "==> Installing Python dependencies (all dev groups + extras)..."
 # --all-extras matters: CI syncs with it, so without it an optional-extra import
 # typechecks red in here and green in CI, which reads as a broken container.
 # --locked: a stale uv.lock fails here instead of being silently re-resolved.
-uv sync --locked --all-groups --all-extras
+uv sync --locked --all-groups --all-extras --compile-bytecode
 
 echo "==> Installing just as a uv tool..."
 # The justfile is the documented dev loop, so `just` has to exist in the container

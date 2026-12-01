@@ -28,7 +28,7 @@ esac
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-curl -fsSL -o "$tmp" "https://downloads.claude.ai/claude-code-releases/$VERSION/$platform/claude"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$tmp" "https://downloads.claude.ai/claude-code-releases/$VERSION/$platform/claude"
 echo "$sha256  $tmp" | sha256sum -c -
 install -m 0755 "$tmp" /usr/local/bin/claude
 /usr/local/bin/claude --version

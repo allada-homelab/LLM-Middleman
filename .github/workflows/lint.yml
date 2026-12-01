@@ -44,6 +44,11 @@ jobs:
       # Type-check against the locked (latest) HA only; the floor leg is a runtime check.
       - if: matrix.ha == 'locked'
         run: uv run basedpyright
+      # basedpyright strict is the gate; ty's findings surface as PR annotations only.
+      - if: matrix.ha == 'locked'
+        name: ty (non-blocking)
+        continue-on-error: true
+        run: uv run ty check --output-format github
       # --no-sync: a plain `uv run` would re-sync and undo the floor overlay.
       # Coverage (with the pyproject fail_under gate) runs on the locked leg only.
       - if: matrix.ha == 'floor'

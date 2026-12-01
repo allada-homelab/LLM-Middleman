@@ -14,14 +14,21 @@ root=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
 if [ ! -d "$root/.venv" ] && command -v uv >/dev/null 2>&1; then
     # --all-extras matters: CI and basedpyright both assume extras are installed, so a
     # bare --all-groups sync leaves strict type-checking red on optional-extra imports.
-    echo "- .venv missing — running 'uv sync --all-groups --all-extras'..."
-    uv sync --all-groups --all-extras --project "$root" >/dev/null 2>&1 || echo "  WARNING: uv sync failed; run 'just install' manually."
+    # --locked avoids silently rewriting uv.lock on session start.
+    echo "- .venv missing — running 'uv sync --locked --all-groups --all-extras'..."
+    uv sync --locked --all-groups --all-extras --project "$root" >/dev/null 2>&1 || echo "  WARNING: uv sync failed; run 'just install' manually."
 fi
 
-# Seed .env from the example if present and not yet created.
+# Seed .env and local dev secret from their committed examples if not yet created.
 if [ -f "$root/.env.example" ] && [ ! -f "$root/.env" ]; then
-    cp -n "$root/.env.example" "$root/.env" 2>/dev/null || true
-    echo "- Seeded .env from .env.example."
+    if cp "$root/.env.example" "$root/.env" 2>/dev/null; then
+        echo "- Seeded .env from .env.example."
+    fi
+fi
+if [ -f "$root/secrets/app_secret.txt.example" ] && [ ! -f "$root/secrets/app_secret.txt" ]; then
+    if cp "$root/secrets/app_secret.txt.example" "$root/secrets/app_secret.txt" 2>/dev/null; then
+        echo "- Seeded secrets/app_secret.txt from secrets/app_secret.txt.example."
+    fi
 fi
 
 # One-line git status: branch + dirty-file count.

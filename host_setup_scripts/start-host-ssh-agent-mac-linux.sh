@@ -19,7 +19,7 @@ setup_ssh_agent() {
   if [ -z "${SSH_AUTH_SOCK:-}" ] && [ -f "$agent_env" ]; then
     echo "[setup-ssh-agent] Found persisted agent env, reattaching..."
     # shellcheck source=/dev/null
-    source "$agent_env" >/dev/null
+    . "$agent_env" >/dev/null
     # Validate the reattached socket is still alive
     if [ -n "${SSH_AUTH_SOCK:-}" ] && [ ! -S "$SSH_AUTH_SOCK" ]; then
       echo "[setup-ssh-agent] Persisted agent is dead, cleaning up..."
@@ -28,27 +28,31 @@ setup_ssh_agent() {
     fi
   fi
 
-  # Check agent status
-  ssh-add -l >/dev/null 2>&1
-  local status=$?
+  # Check agent status (avoid $status, which is read-only in zsh)
+  local agent_status=0
+  ssh-add -l >/dev/null 2>&1 || agent_status=$?
 
   # 0 = agent running with keys
-  if [ "$status" -eq 0 ]; then
+  if [ "$agent_status" -eq 0 ]; then
     echo "[setup-ssh-agent] Agent already running with keys."
     return 0
   fi
 
   # 2 = no agent contactable — start one
-  if [ "$status" -eq 2 ]; then
+  if [ "$agent_status" -eq 2 ]; then
     echo "[setup-ssh-agent] No agent found, starting one..."
-    eval "$(ssh-agent -s)"
+    local agent_out
+    agent_out=$(ssh-agent -s) || { echo "[setup-ssh-agent] Failed to start ssh-agent."; return 1; }
+    eval "$agent_out" >/dev/null
 
-    # Persist for other terminals
-    mkdir -p "$HOME/.ssh"
-    cat > "$agent_env" <<EOF
-export SSH_AUTH_SOCK=${SSH_AUTH_SOCK}
-export SSH_AGENT_PID=${SSH_AGENT_PID}
-EOF
+    # Persist for other terminals (0700 dir, 0600 file, single-quoted values).
+    # shellcheck disable=SC2174  # $HOME exists, so -m lands on .ssh
+    mkdir -p -m 700 "$HOME/.ssh"
+    (
+      umask 077
+      printf "export SSH_AUTH_SOCK='%s'\nexport SSH_AGENT_PID='%s'\n" \
+        "$SSH_AUTH_SOCK" "$SSH_AGENT_PID" > "$agent_env"
+    )
     chmod 600 "$agent_env"
   fi
 
@@ -64,3 +68,4 @@ EOF
 }
 
 setup_ssh_agent "$@"
+unset -f setup_ssh_agent

@@ -42,6 +42,22 @@ if printf '%s' "$cmd" | grep -qE "${git_push}[^|;&]*[[:space:]]\+[^[:space:]]"; 
     deny "Hard rule: never force-push. A '+refspec' (e.g. 'git push origin +main') force-updates the remote ref just like --force. Push without the '+', or use --force-with-lease if you must overwrite."
 fi
 
+# 1c. push straight to main/master (`origin main`, `HEAD:main`, `refs/heads/main`).
+if printf '%s' "$cmd" | grep -qE "${git_push}[^|;&]*[[:space:]]([^[:space:]]*:)?(refs/heads/)?(main|master)([[:space:]]|$)"; then
+    deny "Hard rule: never commit or push directly to main. Push a branch and open a PR."
+fi
+
+# 1d. commit, or a bare push, while the session's checkout is on main/master. Matches the
+#     command first so other calls skip the lookups. Reads the branch of the hook's cwd, so
+#     `git -C <other-dir> …` is judged by that cwd, not <dir>.
+if printf '%s' "$cmd" | grep -qE "git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+commit([[:space:]]|$)|${git_push}[[:space:]]*($|[|;&])"; then
+    cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || echo "")
+    branch=$(git -C "${cwd:-.}" symbolic-ref --short -q HEAD 2>/dev/null || echo "")
+    if [[ "$branch" == main || "$branch" == master ]]; then
+        deny "Hard rule: never commit directly to $branch. Create a branch first (git switch -c <name>), then commit and open a PR."
+    fi
+fi
+
 # 2. bypass commit/push verification (--no-verify, or commit -n)
 if printf '%s' "$cmd" | grep -qE '(commit|push)[^|;&]*--no-verify' \
     || printf '%s' "$cmd" | grep -qE 'commit[^|;&]*[[:space:]]-n([[:space:]]|$)'; then

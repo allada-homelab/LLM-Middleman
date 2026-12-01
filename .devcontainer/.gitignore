@@ -8,3 +8,6 @@
 # ./initialize and bind-mounted read-only so git in the container has an
 # identity. Host-specific (and may hold credential settings). See ./initialize.
 .gitconfig.host
+
+# Staged copy of the host user's ~/.ssh/known_hosts, written by ./initialize.
+.known_hosts.host

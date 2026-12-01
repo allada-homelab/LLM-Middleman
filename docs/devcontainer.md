@@ -1,8 +1,7 @@
 # Dev container
 
 LLM Middleman ships a [dev container](https://containers.dev/) so the toolchain
-(Python 3.14, `uv`, `just`, `pre-commit`, the GitHub CLI, a Docker
-socket) is identical on every machine. This page is the contract it satisfies — read
+(Python 3.14, `uv`, `just`, `pre-commit`, the GitHub CLI) is identical on every machine. This page is the contract it satisfies — read
 it before changing `.devcontainer/`.
 
 ## Using it
@@ -39,7 +38,10 @@ Git over SSH works from both, through your host's SSH agent — see [SSH](#ssh).
    (pre-commit locks the store while it clones repos and builds hook envs). Never run
    `pre-commit gc` or `pre-commit clean` in a container: `gc` deletes the hook repos
    of every config it cannot see, which is every other project's, and `clean` deletes
-   the whole store without taking the lock. Two
+   the whole store without taking the lock. uv never trims its cache on its own, so
+   the shared `uv-cache` volume only grows: now and then run `uv cache prune` from
+   any one container (it waits for running uv commands rather than racing them), and
+   never `uv cache clean`, which empties the cache for every project. Two
    writes do reach the host on purpose: `.devcontainer/initialize` (which runs *on*
    the host) writes git-ignored files under `.devcontainer/`, and in a
    normal checkout `post-create.sh` installs the pre-commit hooks into `.git/hooks`.
@@ -54,12 +56,11 @@ Git over SSH works from both, through your host's SSH agent — see [SSH](#ssh).
    (`3-3.14-trixie`) pins the image major and Debian release but still
    takes patch rebuilds. The uv feature's `version` option is pinned (its default
    floats to `latest`) and nothing bumps it automatically.
-6. **The Docker socket comes from the `docker-outside-of-docker` feature's default
-   mount** and nothing else. `.devcontainer/post-start.sh` reports which half is
-   missing — socket not mounted, or daemon unreachable — and never claims the
-   container is ready after a failure.
+6. **The host Docker socket is mounted** (`docker-outside-of-docker`), although the
+   template omits it for libraries without integration tests: the `scripts/e2e/` rig
+   runs its throwaway containers from in here against the host daemon.
 7. **The venv always matches `uv.lock`.** `uv sync --locked --all-groups --all-extras`
-   runs on create (`updateContentCommand`), on every start (`post-start.sh`, warn-only)
+   runs on create (`post-create.sh`), on every start (`post-start.sh`, warn-only)
    and after every checkout/merge (the `uv-sync` pre-commit hook). A stale lock is
    reported, never silently re-resolved.
 8. **`python` is the uv-managed interpreter from `.python-version`** — in VS Code and
@@ -87,12 +88,14 @@ host reaches the container on the next start, and it is git-ignored
 
 Three things to know:
 
-- Keys that name host binaries are **not** copied: `credential.helper` /
-  `credential.<url>.helper` (VS Code forwards its own helper, and a copied
-  `gh auth setup-git` block would wipe it with its blank `helper =`), `core.pager`,
-  `pager.*` and `interactive.diffFilter` (delta and friends). Other `credential.*` keys,
-  such as `useHttpPath`, still come across. Everything else is copied verbatim, and a
-  valueless boolean (`[core] bare`) is copied as `true`.
+- Keys that name host binaries/paths or carry HTTP auth headers are **not** copied:
+  `credential.helper` / `credential.<url>.helper` (VS Code forwards its own helper, and
+  a copied `gh auth setup-git` block would wipe it with its blank `helper =`),
+  `core.pager`, `pager.*`, `interactive.diffFilter`, `core.hooksPath`,
+  `core.excludesFile`, `core.sshCommand`, `core.askPass`, `gpg.program`,
+  `gpg.ssh.program`, `commit.template`, `http.extraHeader`, and `http.*.extraHeader`. Other `credential.*`
+  keys, such as `useHttpPath`, still come across. Everything else is copied verbatim,
+  and a valueless boolean (`[core] bare`) is copied as `true`.
 - If `git config --global --includes --list` fails on the host, `initialize` stops
   rather than starting a container with no identity.
 - `includeIf "gitdir:…"` conditions are evaluated against **this** repository, so a
@@ -116,6 +119,8 @@ so your host `~/.ssh/config` is not used either.
 - **The CLI does not forward anything** (`devcontainer exec`, `docker exec`, agents), so
   `devcontainer.json` bind-mounts the socket in `$SSH_AUTH_SOCK` at `/ssh-agent.sock`
   and sets `SSH_AUTH_SOCK` in `containerEnv`, where every process sees it.
+  Docker Desktop hands the socket over owned by root, so `post-start.sh` chowns it
+  to the container user on every start; on a native Linux engine it is left alone.
   `.devcontainer/initialize` refuses to start when `SSH_AUTH_SOCK` is set but empty or
   names something that is not a live socket, and warns (then mounts `/dev/null`) when it
   is unset — fine for CI. No agent running on the host? Source the script in
@@ -127,19 +132,14 @@ so your host `~/.ssh/config` is not used either.
   `post-start.sh` warns when the agent is dead or has no keys loaded.
 - **Host keys.** github.com is verified against its published keys, pinned in
   `.devcontainer/ssh_known_hosts` (mounted at `/etc/ssh/ssh_known_hosts`; refresh it
-  when GitHub rotates a key). Your host's `~/.ssh/known_hosts` is mounted read-only as a
-  second trust file, and new hosts are learned into the volume's own `known_hosts`.
+  when GitHub rotates a key). `.devcontainer/initialize` stages your host's
+  `~/.ssh/known_hosts` into `.devcontainer/.known_hosts.host` (mounted read-only as a
+  second trust file), and new hosts are learned into the volume's own `known_hosts`.
 - **Commit signing** works through the agent with no host paths: set `gpg.format ssh`
   and `user.signingKey "key::ssh-ed25519 AAAA…"` (the public key, inline). Nothing here
   configures it for you.
 
-## Docker socket (accepted risk)
 
-The `docker-outside-of-docker` feature hands the container the host's **rootful** Docker
-socket, and access to it is root on the host: any process in the container, including
-an agent, can `docker run -v /:/host …`. Keeping key files out of the container does not
-contain host secrets while the socket is present. It stays because integration tests and
-`docker compose` need it; remove the feature if you do not.
 
 ## Git worktrees
 

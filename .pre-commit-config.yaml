@@ -40,7 +40,7 @@ repos:
     rev: 06a39750ec31860bb44f2acf67182c40016cd1e7  # frozen: v1.32.0
     hooks:
       - id: zizmor
-        args: [--no-progress, --min-severity=medium]
+        args: [--config, zizmor.yml, --no-progress, --min-severity=medium]
 
   # Local hooks invoke the project's pinned ruff via uv, so the hook, CI, and
   # editor all run the exact same ruff version.
