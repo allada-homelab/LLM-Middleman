@@ -790,7 +790,7 @@ async def test_stop_fired_on_cancel_during_chatflow_pre_answer_phase(hass: HomeA
     # Only workflow_started has arrived (no answer yet) when HA cancels the turn.
     response = FakeStreamResponse([])
     content = HangingStreamContent(_dify_sse(_PING, _WF_STARTED, _NODE_STARTED))
-    response.content = content  # type: ignore[assignment]
+    response.content = content
     rec = _Recorder(response)
     adapter = _adapter(hass, rec.session())
     task = asyncio.create_task(

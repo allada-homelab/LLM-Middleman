@@ -110,11 +110,11 @@ def tool_result_content(
             result=llm.ToolResult(data=data, error=error),
         )
     # The pre-2026.10 signature; the type-checked (latest) HA no longer has it.
-    return conversation.ToolResultContent(  # pyright: ignore[reportCallIssue]
+    return conversation.ToolResultContent(  # pyright: ignore[reportCallIssue]  # ty: ignore[missing-argument]
         agent_id=agent_id,
         tool_call_id=tool_call_id,
         tool_name=tool_name,
-        tool_result=data,  # pyright: ignore[reportCallIssue]
+        tool_result=data,  # pyright: ignore[reportCallIssue]  # ty: ignore[unknown-argument]
     )
 
 
@@ -289,7 +289,9 @@ class FakeStreamResponse:
         self.status = status
         self.headers: Mapping[str, str] = headers if headers is not None else {}
         self._text = text
-        self.content = _FakeStreamContent(chunks, raise_after=raise_after, exc=exc)
+        self.content: _FakeStreamContent | HangingStreamContent = _FakeStreamContent(
+            chunks, raise_after=raise_after, exc=exc
+        )
 
     async def text(self) -> str:
         return self._text

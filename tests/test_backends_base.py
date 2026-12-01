@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncGenerator, Mapping
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import aiohttp
@@ -79,7 +79,7 @@ async def test_concrete_adapter_instantiates(hass: HomeAssistant) -> None:
 async def test_missing_abstract_raises_typeerror(hass: HomeAssistant) -> None:
     session = async_get_clientsession(hass)
     with pytest.raises(TypeError):
-        _MissingStreamAdapter(hass, session, {})  # type: ignore[abstract]
+        cast("Any", _MissingStreamAdapter)(hass, session, {})
 
 
 def test_classvars() -> None:

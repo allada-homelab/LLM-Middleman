@@ -44,12 +44,8 @@ fail_under = 94
 show_missing = true
 skip_covered = true
 
-# ty: the editor's language server and a non-blocking CI check; basedpyright
-# (pyrightconfig.json) stays the gate. Same files as pyrightconfig.json's include.
-# Existing ty findings; `uv run ty check --update-baseline` after fixing or renaming (preview feature)
-[tool.ty]
-baseline = "ty-baseline.json"
-
+# ty: the editor's language server and a blocking CI check, alongside basedpyright
+# (pyrightconfig.json). Same files as pyrightconfig.json's include.
 [tool.ty.environment]
 python-version = "3.14"
 
