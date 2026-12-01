@@ -68,6 +68,17 @@ repos:
         language: system
         types: [python]
 
+      # ty checks the project's configured scope ([tool.ty.src]), not the staged
+      # files; it takes about a second, so it fits at commit time. basedpyright
+      # (strict, slower) stays in CI and `just typecheck`.
+      - id: ty
+        name: ty check
+        entry: uv run --frozen ty check
+        pass_filenames: false
+        require_serial: true
+        language: system
+        types: [python]
+
       # Keep the venv current after branch switches / merges.
       - id: uv-sync
         name: uv sync
