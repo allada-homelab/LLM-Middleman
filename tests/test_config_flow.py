@@ -733,7 +733,8 @@ async def test_hanging_model_probe_falls_back_to_free_text(hass: HomeAssistant) 
     """A backend that never answers the catalog probe can't freeze the form: it times out to text."""
     entry = _parent_entry(hass, BACKEND_OPENAI_COMPAT)
 
-    class _HangingCatalog(_sub_adapter(backend_type=BACKEND_OPENAI_COMPAT)):  # type: ignore[misc]
+    # ty cannot subclass a `type[X]` returned by a factory call; the class is valid at runtime.
+    class _HangingCatalog(_sub_adapter(backend_type=BACKEND_OPENAI_COMPAT)):  # type: ignore[misc]  # ty: ignore[unsupported-base]
         @classmethod
         async def async_list_models(cls, hass: HomeAssistant, data: Mapping[str, Any]) -> list[str] | None:
             await asyncio.Event().wait()

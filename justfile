@@ -47,6 +47,7 @@ lock-check:
 # Type-check.
 typecheck:
     uv run basedpyright
+    uv run ty check
 
 # Run all pre-commit hooks.
 pre-commit:
