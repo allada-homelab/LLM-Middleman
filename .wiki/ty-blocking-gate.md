@@ -3,13 +3,13 @@ type: convention
 title: "ty is a blocking gate: pair its ignores with pyright's or restructure"
 description: "Suppressing a type error here needs `# ty: ignore[<rule>]` beside any `pyright: ignore[...]` — ty is a blocking gate with its own rules; prefer restructure (cast, widened annotation)."
 tags: [ci, maintenance]
-generated: {by: okf-wiki/unknown, at: 2026-12-04T20:40:34Z}
+generated: {by: okf-wiki/sonnet, at: 2026-12-04T21:41:16Z}
 verified:
   - {by: okf-wiki/unknown, at: 2026-12-04T20:40:32Z, commit: 11fb9b32c7c1}
   - {by: okf-wiki/unknown, at: 2026-12-04T20:40:34Z, commit: 11fb9b32c7c1}
+  - {by: okf-wiki/sonnet, at: 2026-12-04T21:41:16Z, commit: a4bba55f3eeb}
 sources:
   - {id: commit-549e183, kind: commit, resource: 549e183 Make ty a blocking type check (#148), note: "Deleted [tool.ty] baseline and ty-baseline.json; removed continue-on-error from lint.yml; added `uv run ty check` to `just typecheck`."}
-  - {id: ty-version, kind: note, resource: version not recorded, note: Brief did not record the ty version the behaviour was observed on.}
 ---
 
 # ty is a blocking gate: pair its ignores with pyright's or restructure
@@ -29,21 +29,22 @@ Commit 549e183 (PR #148) made ty blocking: it deleted the `[tool.ty]` baseline a
 and added `uv run ty check` to `just typecheck`.[^commit-549e183] New ty findings now
 fail the build, so a pyright-only suppression leaves the ty gate red.
 
-Doc to fix (do not edit under this concept): CONTRIBUTING.md still calls ty
-"non-blocking" ("its findings appear as PR annotations"), stale since 549e183.
-
 ## Example
 
 Paired ignores, `tests/conftest.py`:[^commit-549e183]
 
 ```python
-return conversation.ToolResultContent(  # pyright: ignore[reportCallIssue]  # ty: ignore[missing-argument]
-    tool_result=data,  # pyright: ignore[reportCallIssue]  # ty: ignore[unknown-argument]
+    return conversation.ToolResultContent(  # pyright: ignore[reportCallIssue]  # ty: ignore[missing-argument]
+        agent_id=agent_id,
+        tool_call_id=tool_call_id,
+        tool_name=tool_name,
+        tool_result=data,  # pyright: ignore[reportCallIssue]  # ty: ignore[unknown-argument]
+    )
 ```
 
 When even ty's own model rejects valid code, `tests/test_config_flow.py` pairs ignores
 with an explanatory comment: "ty cannot subclass a `type[X]` returned by a factory call;
-the class is valid at runtime."` — `# type: ignore[misc]  # ty: ignore[unsupported-base]`.
+the class is valid at runtime." — `# type: ignore[misc]  # ty: ignore[unsupported-base]`.
 
 Restructure instead: `tests/test_backends_base.py` replaced
 `_MissingStreamAdapter(hass, session, {})  # type: ignore[abstract]` with
@@ -52,3 +53,4 @@ Restructure instead: `tests/test_backends_base.py` replaced
 ## Verify
 
 - `tests/conftest.py` :: `ty: ignore`
+- `justfile` :: `uv run ty check`

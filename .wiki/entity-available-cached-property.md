@@ -3,10 +3,11 @@ type: gotcha
 title: Override Entity.available via _attr_available, not a plain property
 description: basedpyright strict rejects a plain `available` property override on an HA entity, because `Entity.available` is a cached_property; set `self._attr_available` and call `async_write_ha_state()`.
 tags: [home-assistant, conversation, ci]
-generated: {by: okf-wiki/unknown, at: 2026-12-04T20:41:05Z}
+generated: {by: okf-wiki/sonnet, at: 2026-12-04T21:41:27Z}
 verified:
   - {by: okf-wiki/unknown, at: 2026-12-04T20:41:00Z, commit: 11fb9b32c7c1}
   - {by: okf-wiki/unknown, at: 2026-12-04T20:41:05Z, commit: 11fb9b32c7c1}
+  - {by: okf-wiki/sonnet, at: 2026-12-04T21:41:27Z, commit: a4bba55f3eeb}
 sources:
   - {id: pr-119, resource: https://github.com/allada-homelab/LLM-Middleman/pull/119}
 ---
@@ -49,7 +50,7 @@ self.async_write_ha_state()
 override clashes with it under strict type checking. `_attr_available` is the
 supported override point. The shipped code carries no comment explaining the
 constraint, and neither docs/ nor source comments mention it; the rationale is only
-in PR #119 [^pr-119]. Observed on HA version not recorded (repo version 1.5.0).
+in PR #119 [^pr-119].
 
 [^pr-119]: PR #119, "Mark entities unavailable while their backend is unreachable".
 
