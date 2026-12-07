@@ -1154,11 +1154,11 @@ wheels = [
 
 [[package]]
 name = "home-assistant-intents"
-version = "2026.10.27"
+version = "2026.11.25"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/04/79/edb357a4f7c617f2793b25f220fdf35254e848a4e9f7d89b200d93a9b6f8/home_assistant_intents-2026.10.27.tar.gz", hash = "sha256:5a99ec8c3b7e26089284bfa642884db40784495ce3e0d8e2dd6f74ddcba44356", size = 753699, upload-time = "2026-10-27T15:57:47.046Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f2/c6/3ea031b0bbd2802813af4c9f50014a885502b6bfbe33fd04af85acf685eb/home_assistant_intents-2026.11.25.tar.gz", hash = "sha256:9bc72e1f8ca8da49e41135d62e9105921309ca6190d8a1cde1b3baf5c37dd9c9", size = 795265, upload-time = "2026-11-25T22:08:01.31Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fb/06/3168f3254c923cd47880424661574ee9d8a60a5a716c52a95e047b237867/home_assistant_intents-2026.10.27-py3-none-any.whl", hash = "sha256:256eb1e4fc6e6f4943d0ba4e089c9639d74d0e9d62ccddeb7148bc168de55e40", size = 775094, upload-time = "2026-10-27T15:57:45.539Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/29/0ffdebdcf8ff95875ff309d1b618a7cd031cba43dac8ce966da58d898ed3/home_assistant_intents-2026.11.25-py3-none-any.whl", hash = "sha256:1eaf08165e1adfb1ca8a836081a46fd97433ed620ba32cba71972e35575140a5", size = 805523, upload-time = "2026-11-25T22:07:59.702Z" },
 ]
 
 [[package]]
