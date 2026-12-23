@@ -50,20 +50,25 @@ custom_components/llm_middleman/
   const.py           # DOMAIN, CONF_* keys, BACKEND_* type constants, defaults
   config_flow.py     # parent flow (backend-type menu → per-backend connection step, probe-validated)
                      #   + the conversation subentry flow (per-agent options)
-  conversation.py    # ONE backend-agnostic entity: tool loop + never-hangs guard + chat_log wiring
+  conversation.py    # ONE backend-agnostic entity: never-hangs guard + chat_log wiring
+  ai_task.py         # AI Task generate_data entity (openai_compat, ollama)
+  helpers.py         # shared by both entities: bounded HA tool loop, backend reachability state
   diagnostics.py     # redacted config-entry diagnostics
   backends/
     __init__.py      # BACKEND_TO_CLS: dict[str, type[BackendAdapter]] factory
     base.py          # BackendAdapter ABC, TurnContext, shared types + timeout helper
     _sse.py          # spec-compliant SSE reader (shared)
     _history.py      # stateless-replay history helpers (chat_log → provider messages + trim)
+    _tools.py        # tool spec, tool result and image formatting (openai_compat, ollama)
+    _compat.py       # shims for HA tool APIs that changed across supported releases
     openai_compat.py # /v1/chat/completions SSE; stateless replay; HA-tool capable
     ollama.py        # /api/chat NDJSON; stateless replay + trim
     langgraph.py     # /threads + /threads/{id}/runs/stream (messages-tuple); stateful; text-only
     converse.py      # custom /v1/converse SSE contract; stateful; text-only
     n8n.py           # Chat Trigger / Webhook; NDJSON StructuredChunk + blocking fallback; stateful
+    dify.py          # /chat-messages SSE; stateful (memory_key → conversation_id); text-only
   manifest.json      # domain llm_middleman, integration_type "service", dependencies ["conversation"],
-                     #   iot_class "local_polling", config_flow true (NO runtime requirements — pure stdlib+HA)
+                     #   iot_class "local_polling", config_flow true, requirements (voluptuous, voluptuous-openapi)
   strings.json / translations/en.json
   brand/             # icons (local brand folder, HA 2026.3+)
 tests/               # conftest (MockChatLog + fixtures) + per-backend fake-stream harnesses
@@ -133,15 +138,10 @@ stateful-thread**, and **SSE vs NDJSON**.
 | Preset | Endpoint / transport | State | HA tools | Follow-up override |
 |--------|----------------------|-------|----------|--------------------|
 | **openai_compat** | `/v1/chat/completions`, SSE (`[DONE]`) | stateless (replays chat_log) | **yes** (`supports_ha_tools = True`) | — (automatic `?` only) |
-| **ollama** | `/api/chat`, NDJSON (`done: true`) | stateless (replay + trim) | not yet¹ | — (automatic `?` only) |
-| **langgraph** | `/threads/{id}/runs/stream`, SSE `messages-tuple` | stateful (memory_key → thread_id) | no | — (automatic `?` only) |
+| **ollama** | `/api/chat`, NDJSON (`done: true`) | stateless (replay + trim) | **yes** (`supports_ha_tools = True`) | — (automatic `?` only) |
+| **langgraph** | `/threads/{id}/runs/stream`, SSE `messages-tuple` | stateful (memory_key → thread_id) | no | graph `interrupt()` |
 | **converse** | `/v1/converse`, SSE `text_delta`/`done`/`error` | stateful (backend owns history) | no | `done.continue_conversation` |
 | **n8n** | Chat Trigger / Webhook, NDJSON `StructuredChunk` (+ blocking fallback) | stateful (`sessionId`) | no | `continueConversation` (blocking) |
-
-¹ `ollama.py` sets `supports_ha_tools = False` in this build; its native `/api/chat`
-protocol carries tool calls, and wiring them into the HA tool loop is tracked as a separate
-ticket. As of this writing **openai_compat is the only preset with `supports_ha_tools =
-True`** — cross-check `backends/*.py` before claiming otherwise.
 
 **The custom `/v1/converse` contract (the `converse` preset).** This is the v0 contract,
 now one preset among five. It is the cleanest fit for a text-only voice turn and defines the
@@ -228,9 +228,9 @@ the mic open for a wake-word-free follow-up.
   free, no protocol slot needed.
 - **Explicit override:** the entity ORs an adapter-provided flag into the result. The
   `converse` preset honors `done.continue_conversation` (finally wiring the field v0
-  documented but ignored); n8n honors a `continueConversation` field in a blocking reply.
-  OpenAI-compatible / Ollama / LangGraph have no protocol slot, so they rely on automatic
-  `?`-detection only.
+  documented but ignored); n8n honors a `continueConversation` field in a blocking reply;
+  LangGraph sets it when the graph pauses on `interrupt()`. OpenAI-compatible / Ollama have
+  no protocol slot, so they rely on automatic `?`-detection only.
 - The follow-up turn arrives with the **same** HA `conversation_id` (5-min session TTL), so
   backend context holds across the clarify → answer loop.
 

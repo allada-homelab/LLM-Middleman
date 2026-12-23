@@ -94,7 +94,10 @@ def cmd_recover(args: argparse.Namespace) -> bool:
     user = _env("DIFY_USER", "home-assistant")
     _, cid = turn(args.agent, "Hello, start a conversation. Reply OK.")
     listing = _dify("GET", f"/conversations?{urllib.parse.urlencode({'user': user, 'limit': 1})}")
-    latest = listing["data"][0]["id"]
+    conversations = listing.get("data")
+    if not conversations:
+        return _check(False, f"Dify lists a conversation for user {user!r} (set DIFY_USER to the agent's Dify user)")
+    latest = conversations[0]["id"]
     _dify("DELETE", f"/conversations/{latest}", {"user": user})  # same as deleting it in the console
     print(f"deleted Dify conversation {latest}")
     speech, _ = turn(args.agent, "Are you still there? Reply yes.", cid)

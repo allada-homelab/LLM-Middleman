@@ -12,12 +12,16 @@ The check is deliberately independent of what the current interpreter happens to
 have installed: it walks the integration's imports and asserts each third-party
 distribution is *declared* in ``manifest.json`` ``requirements``. That is the
 contract HA relies on when it installs custom-component dependencies at load.
+Installed metadata only translates a module name to its distribution name; a module
+that is not installed is checked under its own name, never skipped.
 """
 
 from __future__ import annotations
 
 import ast
 import json
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from importlib.metadata import packages_distributions
 from pathlib import Path
 
@@ -66,6 +70,22 @@ def _manifest_requirements() -> set[str]:
     return {req.split("=")[0].split("<")[0].split(">")[0].strip() for req in data.get("requirements", [])}
 
 
+def _undeclared(modules: Iterable[str], declared: set[str], dist_map: Mapping[str, Sequence[str]]) -> list[str]:
+    """Return ``module -> distribution`` for each imported distribution not in ``declared``."""
+    names = {_normalize(name) for name in declared}
+    return [
+        f"{mod} -> {dist}"
+        for mod in sorted(modules)
+        for dist in dist_map.get(mod) or [_normalize(mod)]
+        if _normalize(dist) not in names
+    ]
+
+
+def _normalize(name: str) -> str:
+    """Normalize a distribution name (PEP 503)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def test_third_party_imports_are_declared_in_manifest() -> None:
     """Every third-party distribution the integration imports must be declared.
 
@@ -78,24 +98,20 @@ def test_third_party_imports_are_declared_in_manifest() -> None:
     ``requirements.txt``, which hassfest rejects outright in a custom manifest.
     """
     declared = _manifest_requirements() | HASSFEST_FORBIDDEN_CORE_REQUIREMENTS
-    dist_map = packages_distributions()
-    missing: list[str] = []
-
-    for mod in sorted(_third_party_imports()):
-        dists = dist_map.get(mod, [])
-        if not dists:
-            # A module with no registered distribution (a vendored or namespace
-            # module) can't be declared; only flag real distributions.
-            continue
-        for dist in dists:
-            if dist not in declared:
-                missing.append(f"{mod} -> {dist}")
+    missing = _undeclared(_third_party_imports(), declared, packages_distributions())
 
     assert not missing, (
         "Integration imports third-party modules whose distributions are not declared "
         "in manifest.json requirements. HA will not install them, so the integration "
         "will fail to import at load. Declare each in `requirements`.\n" + "\n".join(f"  - {m}" for m in missing)
     )
+
+
+def test_undeclared_import_is_reported_when_not_installed() -> None:
+    """An import missing from both the manifest and the environment is reported, not skipped."""
+    modules = {"voluptuous_openapi"}
+    assert _undeclared(modules, {"voluptuous"}, {}) == ["voluptuous_openapi -> voluptuous-openapi"]
+    assert _undeclared(modules, {"voluptuous-openapi"}, {}) == []
 
 
 def test_manifest_declares_requirements_field() -> None:

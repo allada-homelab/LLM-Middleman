@@ -146,9 +146,8 @@ This guarantees ≥1 `AssistantContent` on every path, so
 **Timeouts** (plan §Timeouts): add module-level (or import from a shared util)
 ```python
 def build_client_timeout(options) -> aiohttp.ClientTimeout:
-    return aiohttp.ClientTimeout(
-        total=options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT), sock_read=IDLE_TIMEOUT
-    )
+    timeout = options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
+    return aiohttp.ClientTimeout(total=None, sock_connect=timeout, sock_read=timeout)
 ```
 Adapters call this for their POST so a responsive-but-slow stream isn't killed by the
 single total deadline (v0's 60 s bug). `CONF_TIMEOUT` is per-agent (default 60, range
@@ -210,7 +209,8 @@ prefer that if confirmed, else keep the v0 calls keyed on the subentry.
       `test_guard_exception_after_content`.)
 - [x] The single-turn drive is factored into a method LLMM-014 can wrap in a loop (no
       inline `range(MAX_TOOL_ITERATIONS)` here). (`_async_run_turn`.)
-- [x] `build_client_timeout(options)` returns `total=CONF_TIMEOUT`, `sock_read=IDLE_TIMEOUT`.
+- [x] `build_client_timeout(options)` returns `total=None` and `CONF_TIMEOUT` as both
+      `sock_connect` and `sock_read`.
       (Lives in `backends/base.py`, not the entity module, so future adapters import it
       without a cycle back through `conversation`. `test_build_client_timeout_defaults`,
       `test_build_client_timeout_per_agent`.)

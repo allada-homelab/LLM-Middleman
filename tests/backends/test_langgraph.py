@@ -15,7 +15,7 @@ import json
 import uuid
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import aiohttp
 import pytest
@@ -391,6 +391,151 @@ async def test_thread_lookup_error_fails_the_turn(hass: HomeAssistant) -> None:
     server.session.get = MagicMock(return_value=FakeJsonResponse({}, status=500))
     with pytest.raises(BackendStreamError, match="HTTP 500"):
         await _turn(adapter)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"return_value": FakeJsonResponse({}, status=503)},
+        {"return_value": FakeJsonResponse({}, status=429)},
+        {"side_effect": aiohttp.ClientConnectionError("down")},
+    ],
+    ids=["server-error", "rate-limited", "transport"],
+)
+async def test_answer_survives_a_failed_thread_lookup(
+    hass: HomeAssistant, hass_storage: dict[str, Any], failure: dict[str, Any]
+) -> None:
+    """The mark outlives a transient lookup failure, so repeating the answer still resumes."""
+    opts = {"memory_scope": "device"}
+    server = _FakeServer(_capture("interrupt"), _capture("interrupt_resumed"), thread=_thread_json())
+    adapter = _adapter(hass, server)
+    await _turn(adapter, options=opts, key="dev-A")
+    healthy_get = server.session.get
+
+    server.session.get = MagicMock(**failure)
+    with pytest.raises((BackendStreamError, aiohttp.ClientError)):
+        await _turn(adapter, options=opts, key="dev-A", text="kitchen")
+    assert len(hass_storage["llm_middleman.langgraph.e1.pending_resume"]["data"]) == 1
+
+    server.session.get = healthy_get
+    await _turn(adapter, options=opts, key="dev-A", text="kitchen")
+    assert server.body()["command"] == {"resume": "kitchen"}
+    assert hass_storage["llm_middleman.langgraph.e1.pending_resume"]["data"] == []
+
+
+async def test_refused_thread_lookup_does_not_block_the_thread(hass: HomeAssistant) -> None:
+    """A lookup the server refuses (4xx) drops the mark, so only one turn fails on it."""
+    server = _FakeServer(_capture("interrupt"), _capture("echo_whole_ai_message"))
+    adapter = _adapter(hass, server)
+    await _turn(adapter)
+    server.session.get = MagicMock(return_value=FakeJsonResponse({}, status=403))
+    with pytest.raises(BackendStreamError, match="HTTP 403"):
+        await _turn(adapter)
+    await _turn(adapter)
+    assert "input" in server.body()
+
+
+async def test_answer_survives_a_refused_resume_run(hass: HomeAssistant) -> None:
+    """A resume the server never started leaves the interrupt open, so the next turn resumes."""
+    server = _FakeServer(_capture("interrupt"), _capture("interrupt_resumed"), thread=_thread_json())
+    adapter = _adapter(hass, server)
+    await _turn(adapter)
+    healthy_post = server.session.post
+
+    server.session.post = MagicMock(return_value=_StreamResp(None, status=503))
+    with pytest.raises(BackendStreamError, match="503"):
+        await _turn(adapter, text="kitchen")
+
+    server.session.post = healthy_post
+    await _turn(adapter, text="kitchen")
+    assert server.body()["command"] == {"resume": "kitchen"}
+
+
+@pytest.mark.parametrize("ending", ["cancelled", "error-event"])
+async def test_started_resume_run_is_not_resumed_again(
+    hass: HomeAssistant, hass_storage: dict[str, Any], ending: str
+) -> None:
+    """The server can replay the first answer on a second resume, so a started run uses the mark up."""
+    opts = {"memory_scope": "device"}
+    hanging = HangingStreamContent(_METADATA)
+    resumed = hanging if ending == "cancelled" else _capture("error_event")
+    server = _FakeServer(_capture("interrupt"), resumed, _capture("echo_whole_ai_message"), thread=_thread_json())
+    adapter = _adapter(hass, server)
+    await _turn(adapter, options=opts, key="dev-A")
+
+    task = asyncio.create_task(_turn(adapter, options=opts, key="dev-A", text="kitchen"))
+    if ending == "cancelled":
+        await asyncio.wait_for(hanging.reached.wait(), timeout=2)
+        # Already gone from storage: a restart during the run must not resume it either.
+        assert hass_storage["llm_middleman.langgraph.e1.pending_resume"]["data"] == []
+        task.cancel()
+    with pytest.raises((asyncio.CancelledError, BackendStreamError)):
+        await task
+    assert hass_storage["llm_middleman.langgraph.e1.pending_resume"]["data"] == []
+
+    await _turn(adapter, options=opts, key="dev-A", text="bedroom")
+    assert "input" in server.body()
+
+
+async def test_cancel_while_saving_keeps_the_mark(hass: HomeAssistant) -> None:
+    """A turn cancelled while the mark is saved never sent the answer, so the next one resumes."""
+    opts = {"memory_scope": "device"}
+    server = _FakeServer(_capture("interrupt"), _capture("interrupt_resumed"), thread=_thread_json())
+    adapter = _adapter(hass, server)
+    await _turn(adapter, options=opts, key="dev-A")
+    with (
+        patch.object(adapter._pending_store, "async_save", side_effect=asyncio.CancelledError),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await _turn(adapter, options=opts, key="dev-A", text="kitchen")
+    assert len(server.run_calls) == 1
+
+    await _turn(adapter, options=opts, key="dev-A", text="kitchen")
+    assert server.body()["command"] == {"resume": "kitchen"}
+
+
+@pytest.mark.parametrize("resumed", [False, True], ids=["first-question", "second-question"])
+async def test_question_asked_before_the_stream_drops_is_still_pending(hass: HomeAssistant, resumed: bool) -> None:
+    """The question was spoken, so its answer resumes even if the stream never reached EOF."""
+    asking = HangingStreamContent(_events_until(_capture("interrupt"), b"__interrupt__"))
+    before = [_capture("interrupt")] if resumed else []
+    server = _FakeServer(*before, asking, _capture("interrupt_resumed"), thread=_thread_json())
+    adapter = _adapter(hass, server)
+    for _ in before:
+        await _turn(adapter)
+
+    task = asyncio.create_task(_turn(adapter, text="hallway"))
+    await asyncio.wait_for(asking.reached.wait(), timeout=2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    await _turn(adapter, text="kitchen")
+    assert server.body()["command"] == {"resume": "kitchen"}
+
+
+async def test_concurrent_first_turns_share_one_pending_map(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    """Two devices answering at once after a restart consume both marks, in memory and on disk."""
+    opts = {"memory_scope": "device"}
+    asked = _FakeServer(_capture("interrupt"), _capture("interrupt"))
+    first = _adapter(hass, asked)
+    for key in ("dev-A", "dev-B"):
+        await _turn(first, options=opts, key=key)
+
+    server = _FakeServer(_capture("interrupt_resumed"), _capture("interrupt_resumed"), thread=_thread_json())
+    adapter = _adapter(hass, server)
+    load = adapter._pending_store._async_load
+
+    async def _suspending_load() -> list[str] | None:
+        await asyncio.sleep(0)  # a real load reads the file in the executor
+        return await load()
+
+    with patch.object(adapter._pending_store, "_async_load", _suspending_load):
+        await asyncio.gather(*(_turn(adapter, options=opts, key=key, text="kitchen") for key in ("dev-A", "dev-B")))
+
+    assert [server.body(i)["command"] for i in (0, 1)] == [{"resume": "kitchen"}] * 2
+    assert hass_storage["llm_middleman.langgraph.e1.pending_resume"]["data"] == []
+    assert adapter.diagnostics()["threads_awaiting_resume"] == 0
 
 
 async def test_device_scope_resume_mark_survives_restart(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:

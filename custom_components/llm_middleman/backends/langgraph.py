@@ -356,6 +356,7 @@ class LangGraphAdapter(BackendAdapter):
         # thread_id -> whether it belongs to a persisted (device/agent) scope.
         self._pending_store: Store[list[str]] = Store(hass, STORAGE_VERSION, pending_key)
         self._pending: dict[str, bool] | None = None
+        self._pending_lock = asyncio.Lock()
         # Diagnostics only (never read by turn logic, so concurrent turns can't race on it).
         self.last_run_id: str | None = None
 
@@ -445,8 +446,13 @@ class LangGraphAdapter(BackendAdapter):
             if thread_id is not None and state.run_id is not None and not state.finished:
                 self._fire_cancel(thread_id, state.run_id)
             raise
-        if thread_id is not None and state.interrupted:
-            await self._mark_pending_resume(thread_id, persist)
+        finally:
+            # The graph waits for an answer if it asked one (even if the stream then dropped) or
+            # if the resume never started a run. A started resume uses the mark up: the server
+            # may replay this answer on a second resume, whatever the user says next.
+            unsent = resume and state.run_id is None and not state.finished
+            if thread_id is not None and (state.interrupted or unsent):
+                await self._mark_pending_resume(thread_id, persist)
 
     # --- request assembly ------------------------------------------------------
 
@@ -485,10 +491,10 @@ class LangGraphAdapter(BackendAdapter):
         return str(uuid.uuid5(_THREAD_NAMESPACE, f"{self._entry_key}:{session_key}"))
 
     async def _pending_map(self) -> dict[str, bool]:
-        if self._pending is None:
-            loaded = await self._pending_store.async_load() or []
-            self._pending = dict.fromkeys(loaded, True)
-        return self._pending
+        async with self._pending_lock:  # concurrent first turns must share one map
+            if self._pending is None:
+                self._pending = dict.fromkeys(await self._pending_store.async_load() or [], True)
+            return self._pending
 
     async def _mark_pending_resume(self, thread_id: str, persist: bool) -> None:
         """Remember ``thread_id`` is waiting on an interrupt answer (persisted scopes saved)."""
@@ -503,23 +509,31 @@ class LangGraphAdapter(BackendAdapter):
         A ``command.resume`` on a thread with no pending interrupt silently does nothing
         (the user's utterance would be lost), so the mark is confirmed with
         ``GET /threads/{id}``. Its ``interrupts`` field — not ``status``, which a cancelled
-        run also leaves as ``interrupted`` — is the signal.
+        run also leaves as ``interrupted`` — is the signal. A transient failure (transport,
+        5xx, 408, 429) or a cancelled turn keeps the mark: the interrupt is still open, so the
+        next turn must check again.
         """
         pending = await self._pending_map()
         if thread_id not in pending:
             return False
-        if pending.pop(thread_id):
-            await self._save_pending(pending)
         async with self.session.get(
             f"{self._base_url}/threads/{thread_id}", headers=self._request_headers, timeout=timeout
         ) as resp:
-            if resp.status == 404:
-                return False
-            if resp.status >= 400:
+            if resp.status >= 500 or resp.status in (408, 429):
                 raise BackendStreamError(f"LangGraph thread lookup returned HTTP {resp.status}")
-            thread: object = await resp.json()
-        interrupts = (json_object(thread) or {}).get("interrupts")
-        return bool(interrupts)
+            thread: object = await resp.json() if resp.status < 400 else None
+        persist = pending.pop(thread_id, None)
+        if persist is None:
+            return False  # a concurrent turn on this thread took the mark during the lookup
+        if persist:
+            try:
+                await self._save_pending(pending)
+            except BaseException:  # cancelled before the answer was sent
+                pending[thread_id] = persist
+                raise
+        if resp.status >= 400 and resp.status != 404:
+            raise BackendStreamError(f"LangGraph thread lookup returned HTTP {resp.status}")
+        return bool((json_object(thread) or {}).get("interrupts"))
 
     async def _save_pending(self, pending: dict[str, bool]) -> None:
         await self._pending_store.async_save([thread_id for thread_id, persist in pending.items() if persist])
