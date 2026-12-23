@@ -37,6 +37,7 @@ def trim_history(messages: Sequence[dict[str, Any]], max_history: int) -> list[d
         return result
 
     num_keep = 2 * max_history + 1
-    drop_index = len(result) - num_keep
     head = [result[0]] if result and result[0].get("role") == "system" else []
+    # Rounds with no recorded reply make a log short enough to fit the window: drop nothing.
+    drop_index = max(len(result) - num_keep, len(head))
     return [*head, *result[drop_index:]]

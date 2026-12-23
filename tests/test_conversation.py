@@ -189,6 +189,40 @@ async def test_guard_silent_end(hass: HomeAssistant, mock_chat_log: MockChatLog)
 
 
 @pytest.mark.parametrize(
+    "deltas",
+    [
+        [{"role": "assistant"}],
+        [{"role": "assistant"}, {"content": ""}],
+        [{"content": ""}],
+    ],
+    ids=["role-only", "empty-content", "no-role-empty-content"],
+)
+async def test_guard_empty_reply_speaks_fallback(
+    hass: HomeAssistant, mock_chat_log: MockChatLog, deltas: list[conversation.AssistantContentDeltaDict]
+) -> None:
+    """A reply without any content speaks the fallback instead of raising out of the turn."""
+    entity = _make_entity(hass, _make_adapter(hass, deltas=deltas))
+
+    result = await entity._async_handle_message(_user_input(), mock_chat_log)
+
+    assert result.response.speech["plain"]["speech"] == ERROR_MESSAGE
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+
+
+async def test_guard_trailing_empty_block_keeps_the_reply(hass: HomeAssistant, mock_chat_log: MockChatLog) -> None:
+    """An empty block after a real reply is dropped by HA, so the reply stands without a fallback."""
+    adapter = _make_adapter(
+        hass, deltas=[{"role": "assistant"}, {"content": "done"}, {"role": "assistant"}, {"content": ""}]
+    )
+    entity = _make_entity(hass, adapter)
+
+    result = await entity._async_handle_message(_user_input(), mock_chat_log)
+
+    assert result.response.speech["plain"]["speech"] == "done"
+    assert result.response.response_type is not intent.IntentResponseType.ERROR
+
+
+@pytest.mark.parametrize(
     "exc",
     [
         ValueError("chunk too big"),

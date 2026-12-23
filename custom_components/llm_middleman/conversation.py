@@ -233,12 +233,14 @@ class LLMMiddlemanConversationEntity(
           logs via :meth:`_record_backend_failure` and appends the fallback message, opening a
           role first only if nothing was emitted yet, and separating it from any
           partial reply with a newline.
-        * A silent end (stream yields nothing) emits role + fallback.
+        * An empty end (no delta, or only empty ones: HA stores no message for those)
+          emits role + fallback.
 
         Either fallback path sets ``ctx.fallback`` so the result is marked an error.
         """
         started = False
         has_text = False  # the current assistant block already carries reply text
+        has_reply = False  # HA will store an assistant message for this stream
         try:
             async for delta in stream:
                 if not started and "role" not in delta:
@@ -248,6 +250,8 @@ class LLMMiddlemanConversationEntity(
                     has_text = False
                 if delta.get("content"):
                     has_text = True
+                if any(delta.get(key) for key in ("content", "thinking_content", "tool_calls", "native")):
+                    has_reply = True
                 yield delta
         except Exception as err:
             self._record_backend_failure(err)
@@ -259,7 +263,7 @@ class LLMMiddlemanConversationEntity(
             return
 
         async_record_backend_reached(self.hass, self.entry, self.adapter)
-        if not started:
+        if not has_reply:
             ctx.fallback = True
             yield {"role": "assistant"}
             yield {"content": await self._async_fallback_message(language)}

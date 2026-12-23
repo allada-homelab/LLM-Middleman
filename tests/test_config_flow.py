@@ -350,6 +350,18 @@ async def test_connection_step_creates_entry_with_trailing_slash_trimmed(
     }
 
 
+async def test_reconfigure_unmigrated_entry_aborts(hass: HomeAssistant) -> None:
+    """An entry whose migration failed has no backend type: abort with a reason, don't crash."""
+    entry = MockConfigEntry(domain=DOMAIN, version=1, data={"url": "http://old.local:8000"})
+    entry.add_to_hass(hass)
+
+    result: dict[str, Any] = dict(await entry.start_reconfigure_flow(hass))
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "migration_failed"
+    assert "migration_failed" in _STRINGS["config"]["abort"]
+
+
 async def test_reconfigure_updates_connection(hass: HomeAssistant) -> None:
     """Reconfigure re-runs the fixed backend's step and updates the entry data."""
     entry = MockConfigEntry(
@@ -859,6 +871,24 @@ async def test_dify_agent_form_when_parameters_unreachable(hass: HomeAssistant) 
         patch(_FETCH_FORM_PATH, AsyncMock(side_effect=BackendConnectionError("down"))),
     ):
         form = await _init_subentry(hass, entry)
+
+    assert form["description_placeholders"]["dify_app_inputs"].startswith("unavailable")
+
+
+async def test_hanging_dify_inputs_probe_does_not_freeze_the_form(hass: HomeAssistant) -> None:
+    """A Dify that accepts the request and never answers is given up on after PROBE_TIMEOUT."""
+    entry = _parent_entry(hass, BACKEND_DIFY)
+
+    async def _hang(*_args: Any) -> None:
+        await asyncio.Event().wait()
+
+    with (
+        patch(_REGISTRY_PATH, _dify_registry()),
+        patch(_FETCH_FORM_PATH, _hang),
+        patch("custom_components.llm_middleman.config_flow.PROBE_TIMEOUT", 0.01),
+    ):
+        async with asyncio.timeout(5):
+            form = await _init_subentry(hass, entry)
 
     assert form["description_placeholders"]["dify_app_inputs"].startswith("unavailable")
 

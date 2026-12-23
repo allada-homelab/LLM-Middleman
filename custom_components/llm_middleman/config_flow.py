@@ -330,7 +330,10 @@ class LLMMiddlemanConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Reconfigure an existing entry: backend type is fixed, re-run its step."""
-        self._backend_type = self._get_reconfigure_entry().data[CONF_BACKEND_TYPE]
+        data = self._get_reconfigure_entry().data
+        if CONF_BACKEND_TYPE not in data:  # a v0 entry whose migration failed
+            return self.async_abort(reason="migration_failed")
+        self._backend_type = data[CONF_BACKEND_TYPE]
         return await self._async_route_to_connection_step()
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -657,8 +660,10 @@ class ConversationSubentryFlowHandler(ConfigSubentryFlow):
     async def _dify_placeholders(self, entry: ConfigEntry) -> dict[str, str]:
         """Describe the app's declared ``inputs`` (from ``GET /parameters``) for the form."""
         try:
-            declared = await DifyAdapter.async_fetch_input_form(self.hass, entry.data)
-        except BackendConnectionError:
+            # Bounded like the model probe below, so a hanging Dify can't freeze the form.
+            async with asyncio.timeout(PROBE_TIMEOUT):
+                declared = await DifyAdapter.async_fetch_input_form(self.hass, entry.data)
+        except BackendConnectionError, TimeoutError:
             _LOGGER.debug("Dify parameters probe failed; input list unavailable in the agent form")
             return {"dify_app_inputs": "unavailable (Dify could not be reached)"}
         names = [f"{name} (required)" if control.get("required") else name for name, control in declared.items()]

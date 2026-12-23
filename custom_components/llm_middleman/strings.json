@@ -132,7 +132,8 @@
             "already_configured": "[%key:common::config_flow::abort::already_configured_service%]",
             "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]",
             "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
-            "reauth_not_supported": "This connection has no credentials to re-enter. Use Reconfigure to change how it authenticates."
+            "reauth_not_supported": "This connection has no credentials to re-enter. Use Reconfigure to change how it authenticates.",
+            "migration_failed": "This connection was created by an older version and could not be upgraded. Delete it and add it again."
         }
     },
     "config_subentries": {
