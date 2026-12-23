@@ -58,7 +58,7 @@ named results file and flip the ticket.
 6. **Tool-call rows against a capable model** (carried over from v1.0.0): re-drive the
    `openai_compat` + `ollama` tool rows with `~/.llmm-e2e.env` (Tier 1 of
    `scripts/e2e/E2E-ENABLEMENT-GUIDE.md`) and watch `input_boolean.llmm_e2e_test` flip.
-   Then LLMM-018 → `done`.
+   Then LLMM-018 → `done` once items 5 and 10 have passed too.
 7. **AI Task rows** (`e2e-results/ai-task.md`, all 7 NOT RUN): `ai_task.generate_data`
    with and without a `structure`, plus an image attachment against a vision model, on a
    real OpenAI-compatible server and a real Ollama. Then LLMM-023 → `done`.
@@ -72,7 +72,7 @@ named results file and flip the ticket.
    `done`.
 10. **Voice-hardware checks** (Tier 2, carried over): wake-word follow-up with the mic kept
    open and time-to-first-audio on a real satellite. Batch with items 2, 3 and 5 in one
-   interactive session. Then LLMM-019 → `done` together with item 5.
+   interactive session. These rows belong to LLMM-018; LLMM-019 → `done` needs only item 5.
 
 The E2E regression rig lives in `scripts/e2e/` (re-run the matrix after an HA bump per its
 `README.md`).

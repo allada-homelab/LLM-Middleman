@@ -149,5 +149,5 @@
 - **`continue_conversation`** — v1 propagates it. HA computes it automatically from the reply ending
   in `?` (all presets), and the entity additionally ORs in an explicit adapter flag: the custom
   `/v1/converse` preset honors `done.continue_conversation` and n8n honors `continueConversation`
-  in a blocking reply (see `03` §6). OpenAI-compatible / Ollama / LangGraph have no protocol slot, so
-  they rely on the automatic `?`-detection.
+  in a blocking reply, and LangGraph sets it when the graph pauses on `interrupt()` (see `03` §6).
+  OpenAI-compatible / Ollama have no protocol slot, so they rely on the automatic `?`-detection.

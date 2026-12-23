@@ -1,8 +1,10 @@
 # 02 — LLM Backends & Provider Layer
 
-> **Applies to the EXTERNAL agent, not the shim.** `LLM-Middleman` (the shim) has **no LLM client** —
-> it forwards text to the external agent, which is what talks to the backends below. Read this when
-> building that external agent (see `../external-agent-handoff/implementation-brief.md`), not the shim.
+> **Written for the EXTERNAL agent, not the shim.** `LLM-Middleman` (the shim) runs no agent of its
+> own, but its `openai_compat` and `ollama` presets do talk to LLM servers directly
+> (`custom_components/llm_middleman/backends/`); only the `converse` preset forwards text to the
+> external agent. Read this when building that external agent (see
+> `../external-agent-handoff/implementation-brief.md`), not the shim.
 
 Everything we learned about talking to LLM backends for agentic, multi-tool control —
 distilled to what the external agent needs. Deeper HA-side context is in

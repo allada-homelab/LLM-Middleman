@@ -189,7 +189,9 @@ Run a sample MessagesState echo graph in **this devcontainer** (no LLM key neede
 `GenericFakeChatModel` streams tokens so `messages-tuple` emits real token frames):
 
 ```bash
-langgraph dev --host 0.0.0.0 --port 2024 --no-browser   # in the devcontainer
+cp -r scripts/e2e/langgraph /tmp/lg-e2e && cd /tmp/lg-e2e   # langgraph dev writes state into cwd
+uvx --python 3.12 --from "langgraph-cli[inmem]" --with langchain-core \
+    langgraph dev --host 0.0.0.0 --port 2024 --no-browser   # in the devcontainer
 LG_IP=$(hostname -I | awk '{print $1}')                 # devcontainer bridge IP
 docker exec llmm-e2e-ha curl -sS http://$LG_IP:2024/ok  # from HA -> {"ok":true}
 # Parent: backend_type=langgraph, base_url=http://$LG_IP:2024, assistant_id=agent, no api_key
