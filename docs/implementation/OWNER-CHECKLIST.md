@@ -1,5 +1,10 @@
 # Owner checklist — the last steps to close out v1
 
+> **Superseded by [`HANDOFF.md`](HANDOFF.md); do not follow this file.** It was written for
+> v1.0.0 (2026-07-05). Since then there are newer releases, a sixth preset (Dify) and more
+> tickets waiting on owner rows, so the version, the preset count and the 19/19 below are out
+> of date.
+
 Everything agent-runnable is done and merged: v1 implemented (PRs #2–#20), live
 dress-rehearsal E2E passed with evidence ([`e2e-results/`](e2e-results/), PR #24), the
 three bugs it found fixed (#21–#23), **v1.0.0 released**, brands PR

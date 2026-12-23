@@ -96,9 +96,9 @@ Write `tests/backends/test_converse.py` driving **raw bytes** through `_sse.py` 
   that the adapter set `ctx.continue_conversation is True`.
 - **Multi-line `data:`:** two consecutive `data:` lines in one event are concatenated by
   the reader before dispatch.
-- **done-without-delta:** only `event: done\ndata: {"text":"All set"}` → emits
+- **done-without-delta:** only `event: done\ndata: {"text":"All set"}\n\n` → emits
   `{"content":"All set"}`.
-- **error event:** `event: error\ndata: {"code":"x","message":"boom"}` → raises
+- **error event:** `event: error\ndata: {"code":"x","message":"boom"}\n\n` → raises
   `BackendStreamError`; assert the guard path yields the fallback (via the entity test or a
   direct assertion on the raised type).
 - **silent EOF:** stream ends with no `done`/`error` → terminates; guard supplies fallback.
