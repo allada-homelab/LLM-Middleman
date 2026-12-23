@@ -51,6 +51,13 @@ LANGGRAPH_E2E_URL=http://127.0.0.1:2025 uv run python -m pytest -p no:cacheprovi
 | Assistant check | **PASS** | graph id `react` ok; its UUID `166c0d22-…` ok via GET; `nope` → `AssistantNotFoundError` |
 | One POST per tool turn (entity) | **PASS** | 1 run POST; speech = answer; chat log roles `[system, assistant, tool_result, assistant]` |
 
+### Re-run on langgraph-api 0.20.7 (2026-12-23)
+
+9 passed in 81.40s. One observation changed: with `rollback`, the server now ends the
+superseded stream with `event: error` (`{"error":"UserRollback","message":"superseded by run
+… (multitask_strategy=rollback)"}`); 0.16.6 closed it silently. The entity voices the fallback
+in both cases. The double-text row expects the error event, so it needs a server that sends it.
+
 ## Owner-run rows (not run here)
 
 - A **real tool-calling model** (OpenAI/Anthropic) in a ReAct graph: confirm real providers'
