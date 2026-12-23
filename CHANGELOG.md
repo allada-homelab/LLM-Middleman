@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-23
+
 ### Fixed
 
 - **An empty reply speaks the fallback.** A backend that answered with an empty message ended
