@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **LangGraph: the answer to a graph's question is no longer lost to a short backend
+  failure.** When the connection dropped right after the question, the check of the paused
+  thread failed, or the resumed run was refused, the next reply was sent as a new message and
+  the graph asked its question again. That reply now resumes the graph.
+
 ## [1.5.0] - 2026-10-25
 
 ### Changed
