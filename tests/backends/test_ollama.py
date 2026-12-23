@@ -492,6 +492,18 @@ def test_trim_history_keeps_all_below_threshold() -> None:
     assert trim_history(messages, 5) == messages  # only 1 previous round < 5
 
 
+@pytest.mark.parametrize(
+    ("roles", "max_history"),
+    [("suu", 1), ("suuu", 2), ("suuau", 2)],
+    ids=["exactly-the-window", "shorter-than-window", "only-system-outside-window"],
+)
+def test_trim_history_keeps_a_log_that_fits_the_window(roles: str, max_history: int) -> None:
+    """Rounds without a recorded reply leave a short log: nothing is dropped or sent twice."""
+    names = {"s": "system", "u": "user", "a": "assistant"}
+    messages = [{"role": names[role], "content": str(i)} for i, role in enumerate(roles)]
+    assert trim_history(messages, max_history) == messages
+
+
 def test_trim_history_zero_keeps_all() -> None:
     messages = [{"role": "user", "content": f"u{i}"} for i in range(10)]
     assert trim_history(messages, 0) == messages

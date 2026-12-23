@@ -132,7 +132,8 @@
             "already_configured": "Service is already configured",
             "reconfigure_successful": "Re-configuration was successful",
             "reauth_successful": "Re-authentication was successful",
-            "reauth_not_supported": "This connection has no credentials to re-enter. Use Reconfigure to change how it authenticates."
+            "reauth_not_supported": "This connection has no credentials to re-enter. Use Reconfigure to change how it authenticates.",
+            "migration_failed": "This connection was created by an older version and could not be upgraded. Delete it and add it again."
         }
     },
     "config_subentries": {
