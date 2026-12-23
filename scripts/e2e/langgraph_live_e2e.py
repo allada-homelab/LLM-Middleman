@@ -35,7 +35,7 @@ import pytest
 from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant
 
-from custom_components.llm_middleman.backends.base import TurnContext
+from custom_components.llm_middleman.backends.base import BackendStreamError, TurnContext
 from custom_components.llm_middleman.backends.langgraph import AssistantNotFoundError, LangGraphAdapter
 from custom_components.llm_middleman.const import CONF_TIMEOUT
 
@@ -193,7 +193,9 @@ async def test_double_text_rolls_back_the_superseded_run(hass: HomeAssistant, ht
     started = time.monotonic()
     second, _ = await turn(adapter, "second")
     elapsed = time.monotonic() - started
-    superseded, _ = await first
+    # The server ends the superseded stream with an error event; the entity voices the fallback.
+    with pytest.raises(BackendStreamError, match="UserRollback") as superseded:
+        await first
     thread_id = await adapter._thread_id("session-1")
     humans = [m["content"] for m in await thread_messages(http, thread_id) if m["type"] == "human"]
     first_status = (await api(http, "GET", f"/threads/{thread_id}/runs/{first_run}")).get("status")
@@ -201,12 +203,11 @@ async def test_double_text_rolls_back_the_superseded_run(hass: HomeAssistant, ht
         "double-text",
         second=spoken(second),
         second_seconds=round(elapsed, 1),
-        superseded_deltas=superseded,
+        superseded=str(superseded.value),
         first_run_status=first_status,
         human_messages=humans,
     )
     assert spoken(second) == SLOW_ANSWER
-    assert superseded == []  # the entity guard voices the fallback for the superseded turn
     assert humans == ["second"]
 
 
