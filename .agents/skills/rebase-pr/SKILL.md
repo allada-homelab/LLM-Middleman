@@ -9,8 +9,8 @@ Update the current branch with `origin/main` (hard rule 2: no force-push without
 
 1. `git fetch origin main`.
 2. Confirm the branch is **not** `main` and the working tree is clean.
-3. If the branch has **never been pushed** (`git ls-remote --exit-code --heads origin <branch>` fails),
-   `git rebase origin/main`. Otherwise it is published: `git merge origin/main`. Rebase a published
+3. If the branch has **never been pushed** (`git ls-remote --exit-code origin refs/heads/<branch>`
+   exits 2), `git rebase origin/main`. On any other error, stop. Otherwise it is published: `git merge origin/main`. Rebase a published
    branch only if the user explicitly asks — confirm first, then push with `--force-with-lease`
    (never bare `--force`).
 4. If conflicts arise, resolve them, then re-run the gate: `just lint && just typecheck && just test`.

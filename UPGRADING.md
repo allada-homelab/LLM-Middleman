@@ -19,24 +19,40 @@ working tree.
 copier update --trust
 ```
 
-- `--trust` is required because the template runs post-generation tasks (`uv sync`,
-  `ruff format`). Without it copier aborts rather than
-  skipping them.
-- If `pyproject.toml` changed, re-lock before running the gate: `uv sync --all-groups
-  --all-extras` (the update merges the manifest but `uv.lock` is `_skip_if_exists`, so it
-  is left as-is and can be stale).
+- `--trust` is required because the template declares tasks and migrations; without it
+  copier aborts. An update runs only the migrations. The tasks run once, on first copy.
+- Run it on the host. The template repository is private and the dev container has no GitHub
+  login, so in there it stops at the fetch, before it changes anything.
+- Re-lock and reinstall before running the gate: `uv lock && just install`. The update
+  merges `pyproject.toml` but leaves `uv.lock` as it is (`_skip_if_exists`), so it can be
+  stale; the git hooks in `.git/hooks` are not part of the update either.
+- `git diff .copier-answers.yml` should show only `_commit` and new questions. `--defaults`
+  replaces a stored answer that the template no longer accepts with the default, without a word.
+  Then start again and pass a valid answer with `-d`.
 - Review the diff, run the gate (`just lint && just typecheck && just test`), commit.
 
 ## Re-answering questions
 
 `copier update` re-asks every question by default, pre-filled with your stored answer —
-press enter to keep one. There is no `--defaults=false`; the switches are:
+press Enter to keep one. The switches are:
 
 ```bash
 copier update --trust                     # re-prompt everything (pre-filled)
-copier update --trust --skip-answered     # keep every stored answer, no prompts
+copier update --trust --skip-answered     # prompt only for new questions and invalid answers
 copier update --trust --skip-answered --ask 'include_*'  # re-ask only matching questions
+copier update --trust --defaults          # no prompts; new questions get their default
+copier update --trust --defaults -d include_docs_site=true  # change one answer, no prompts
 ```
+
+Some answers need more than the update:
+
+- **Turning a feature off** deletes the files it shipped, your edits included, without a
+  conflict. Before you commit, list them with `git diff --diff-filter=D --name-only` and
+  `git restore <file>` what you still need.
+- **`pkg_dist_name`**: your edits and your own modules do not follow to the new package. Rename
+  first (`git mv`, search and replace), commit, then change the answer.
+- **`license`**: an existing `LICENSE` is never overwritten. Delete it and commit, then change
+  the answer, and fix the badge in `README.md` by hand.
 
 ## Conflicts
 
@@ -52,11 +68,154 @@ overwritten.
 copier recopy --trust   # re-render from scratch with current answers (overwrites)
 ```
 
-Use only when an update is too tangled to merge — it discards template-side history
-for the affected files.
+Use only when an update is too tangled to merge: it replaces your edits to template-managed
+files, uncommitted ones included. Commit first, then restore what you need from git.
 
 ## Breaking changes
 
-Template releases that require manual steps (renames, moved files) are called out in
-the template's release notes / CHANGELOG. Some are automated via Copier `_migrations`
-and run during `copier update`; the rest are documented per release.
+Releases that need a manual step are listed below. The notes of every release are the message
+of its [tag](https://github.com/allada-homelab/python-template/tags). Copier `_migrations`
+handle moved files during `copier update`.
+
+### v0.32.6
+
+- `python_min` no longer offers 3.11. A project that chose it moves to 3.13; pass
+  `-d python_min=3.12` to the update to keep a lower minimum.
+
+### v0.33.0
+
+- The agent guard hook blocks commits on `main` and pushes to it.
+- pytest moves to pytest 9's native `[tool.pytest]` table with `strict = true`.
+  Duplicate parametrize ids now fail collection: give those cases explicit `ids=`.
+
+### v0.34.0
+
+- ty is the editor language server and a non-blocking CI step; basedpyright stays
+  the gate. If `uv run ty check` reports findings the project already had, record
+  them so the step only shows new ones: add `baseline = "ty-baseline.json"` under
+  `[tool.ty]`, run `uv run ty check --update-baseline`, and add
+  `/ty-baseline.json linguist-generated=true` to `.gitattributes`. Re-run
+  `--update-baseline` after fixing or renaming baselined code (preview feature).
+
+### v0.35.0
+
+- `ty check` now blocks CI and runs in `just typecheck`, next to basedpyright.
+  Before updating, clear the project's ty findings, or keep a `ty-baseline.json`
+  (see v0.34.0) so only new findings fail. Fix code first; mirror basedpyright's
+  excludes, `extraPaths` and per-path rule settings in `[tool.ty.*]` rather than
+  turning rules off. ty ignores code-qualified `# type: ignore[x]`: add
+  `# ty: ignore[rule]` beside it. Re-run basedpyright after `ty check --fix`,
+  which can remove a `cast` basedpyright still needs.
+
+### v0.36.0
+
+- pre-commit runs `ty check` on commit (a local hook, like ruff). A project whose
+  ty CI step already passes needs nothing else.
+
+### v0.38.0
+
+- ty turns on eight off-by-default rules (`[tool.ty.rules]`) and fails on
+  warnings (`[tool.ty.terminal] error-on-warning`), and ruff adds `ANN001`-`ANN003`,
+  `ANN201`/`ANN205`/`ANN206`, `SLF001` (not in tests), `PGH003`, `ISC001`, `N804`
+  and `N805`. Run `uv run ty check` and `uv run ruff check .` after updating and fix
+  what they report; a project that deliberately runs basedpyright below strict can
+  exempt paths from `ANN` in `per-file-ignores` instead.
+
+### v0.42.0
+
+**Before you update**
+
+- The step that moved `CLAUDE.md` to `AGENTS.md` is gone. A project from before v0.29.0
+  updates to v0.41.0 first (`copier update --trust --vcs-ref v0.41.0`), commits, and then
+  updates again. A direct update can delete `CLAUDE.md`, edits included, without a warning;
+  the file is then still in your git history.
+- The template refuses more answers: a `pkg_dist_name` that is `tests` or a common standard library
+  module, an `author_email` that is not a bare address, a `description` that is empty or longer
+  than 600 characters. An update with `--defaults` replaces such an answer with the default, so pass
+  a valid one with `-d`. For a new `pkg_dist_name`, first do the rename step under "Re-answering
+  questions".
+
+**Right after the update, in this order**
+
+- The update can report a conflict around the `ty` hook in `.pre-commit-config.yaml`, if you
+  added that hook yourself before v0.36.0. Delete your `ty` hook and keep the template's,
+  which has `--all-extras`; keep any other hook of yours inside the markers. Earlier updates
+  could leave both in the file without a conflict, so delete a second `id: ty` there too.
+- If the update reports a conflict in `.claude/hooks/deny-guardrails.sh`, take the template's
+  version, add your own rules back, and run your tests of the hook. With your side kept, the
+  hook can stop with an error, and then it refuses nothing.
+- The hooks now need a `uv.lock` that uv can read. While it is missing, or has conflict markers
+  in it, every commit stops with uv's message. Resolve `pyproject.toml` first, then run
+  `git show HEAD:uv.lock > uv.lock && uv lock` (only `uv lock` if the file was never there),
+  add the file and commit again. A lock that is only out of date does not stop a commit.
+- Run `just install` once: the git hooks now start through `uv run --frozen pre-commit`, so
+  they work on the host, in every dev container and in every worktree, wherever `uv` is on
+  `PATH` or in one of its usual folders. Until then the old hooks stay, and a commit can fail
+  with "`pre-commit` not found".
+- pre-commit now finds the conflict markers that `copier update` leaves, and duplicate keys in
+  YAML files and in `.claude/settings.json`, where the update can leave two `permissions`
+  blocks. Run `uv run --frozen pre-commit run --all-files` after updating. Two things that
+  passed before now fail, and need an `exclude` on the hook: a line of exactly seven `=`
+  (`check-merge-conflict`), and a YAML file with several documents or with custom tags such as
+  Compose's `!reset` (`check-yaml`).
+- The pinned CI images moved from `.github/*.Dockerfile` to `ci-images/*.Dockerfile`:
+  GitHub refuses Dependabot's docker pull requests for files under `.github/`. The update
+  carries your edits along. Change any workflow of your own that reads an old path.
+  `copier recopy` does not carry them: copy your edits to the new files and delete the
+  old ones.
+- The discussion form moved the same way, from `questions.yml` to `q-a.yml`. GitHub shows a
+  form only in the category whose slug is the file's name, and no default category is
+  called `questions`.
+
+**What can turn red**
+
+- ruff now accepts `–`, `‘`, `’` and `×` in text. A `noqa: RUF001` written for one of them is
+  unused and fails the lint step: `uv run ruff check --fix .` removes it.
+- The secret scan in CI now reads merge commits, old ones too. If it reports a secret, rotate it
+  first, then add the printed fingerprint to `.gitleaksignore`. The scan now also fails when git
+  prints a message, such as a warning about `.gitattributes`: fix what the message names.
+- `UV_FROZEN: "1"` is now set in `ci.yml`: `uv run`
+  no longer resolves again. A step of your own that runs `uv lock` needs `UV_FROZEN: "0"` in its
+  `env`. From uv 0.14 on, so does `uv run --script` for a script without a lock file.
+- `tests/test_packaging.py` fails when the wheel leaves out a package under `src/`, and names
+  the lists to change. Delete it if you build with another tool than hatchling.
+
+**On your machine**
+
+- Recreate the dev container (`devcontainer up --remove-existing-container`), because an
+  existing one does not take the new settings. If you use Claude Code in it, first run
+  `cp ~/.claude.json ~/.claude/.claude.json` in the old container: that keeps your account,
+  MCP servers and folder trust. Later rebuilds keep them without this step.
+- The dev container no longer gets tokens, passwords, or URLs with a login in them from the
+  host's git config (the rules are in `docs/devcontainer.md`). If git in the container relied
+  on one of them, use SSH, or run `gh auth login` in the container.
+- If your git config is `~/.config/git/config`, an earlier version may have left an empty
+  `~/.gitconfig` on the host, which hides your file from `git config --global`. The dev
+  container reads the right file now. Delete the empty one to repair the host too.
+
+**Coding agents**
+
+- On a `main` checkout the guard hook now also refuses the usual pushes that name no
+  branch: `git push -q`, `git push origin HEAD`, `git push 2>&1 | tail`. Create a branch
+  first, in a command of its own. `git push --tags` still works. A few forms still get
+  through, such as `git push -o ci.skip origin` and
+  `git push origin "$(git branch --show-current)"`, so protect `main` on GitHub as well.
+- The hook no longer refuses a command because of what a quoted text, a heredoc or a
+  comment says, unless the command also names something that can run a text: a shell, `ssh`,
+  `eval`, `source`, `.` or `trap`. It needs `jq`, and `awk` to tell text from commands:
+  without `awk` a mere mention counts too, on `main` more often than before. It stops slips
+  and is no sandbox: a command in a script, in a variable or in `python3 -c "…"` gets through.
+- `.claude/settings.json` now also refuses `cat`, `head` and `tail` on `.env*` in any
+  folder and `grep` on `.env*` in the current one, and lets agents read and edit
+  `.env.example` again. Deny rules can't stop every way to read `.env`
+  (`grep KEY config/.env`, `grep -r KEY .`, `cat .e*`, `nl .env*`); only Claude Code's
+  sandbox can.
+- `.claude/settings.json` no longer allows all of `git diff`, `git log` and `git show`,
+  because `--output=<file>` writes any file. Claude Code runs read-only git without a
+  rule, but asks for a few forms, such as an unquoted `*.py`.
+
+**Once per repository**
+
+- A setup step that an update cannot add to your `README.md`: turn on Dependabot alerts and
+  security updates (Settings → Advanced Security). Without them Dependabot opens version bumps
+  but no security fixes.

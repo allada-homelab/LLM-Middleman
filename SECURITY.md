@@ -17,8 +17,9 @@ Report it through GitHub's private vulnerability reporting:
 This creates a private advisory visible only to the maintainers. No email address or PGP key
 is needed — GitHub handles the confidential channel.
 
-> Private vulnerability reporting must be enabled once per repository:
-> Settings → Code security → **Private vulnerability reporting**.
+> GitHub offers this only on public repositories, and it must be enabled once: Settings →
+> Advanced Security → **Private vulnerability reporting**. If this repository is private,
+> contact a maintainer directly instead.
 
 ## What to expect
 

@@ -22,7 +22,9 @@ if exist "%USERPROFILE%\.gitconfig\" (
     echo initialize: "%USERPROFILE%\.gitconfig" is a directory, not a file. Remove it and start the container again. 1>&2
     exit /b 1
 )
-if not exist "%USERPROFILE%\.gitconfig" type nul > "%USERPROFILE%\.gitconfig"
+if not exist "%USERPROFILE%\.gitconfig" if not exist "%USERPROFILE%\.config\git\config" type nul > "%USERPROFILE%\.gitconfig"
+rem An empty .gitconfig, as an earlier version of this script left it, hides the other file from --global.
+for %%F in ("%USERPROFILE%\.gitconfig") do if "%%~zF"=="0" if exist "%USERPROFILE%\.config\git\config" if not defined GIT_CONFIG_GLOBAL set "GIT_CONFIG_GLOBAL=%USERPROFILE%\.config\git\config"
 
 set "DC=%~dp0"
 set "DC=%DC:~0,-1%"
@@ -104,17 +106,20 @@ if errorlevel 1 (
     echo initialize: 'git config --global --includes --list' failed; cannot write "%DC%\.gitconfig.host". 1>&2
     exit /b 1
 )
-for /f "usebackq delims=" %%L in ("%CFGLIST%") do call :copycfg "%%L"
-del /q "%CFGLIST%"
+rem A URL with a login in it (user:password@, or for http a user@, which may be a token) is never
+rem copied. Such lines go before the split, so it does not matter whether the key or the value has it.
+findstr /v /i /r /c:"://[^/]*:[^/]*@" /c:"https*://[^/]*@" "%CFGLIST%" > "%CFGLIST%.safe"
+for /f "usebackq delims=" %%L in ("%CFGLIST%.safe") do set "CFGLINE=%%L" & call :copycfg
+del /q "%CFGLIST%" "%CFGLIST%.safe"
 exit /b 0
 
-rem Copy one `section.key=value` entry into .gitconfig.host, splitting on the
-rem FIRST `=` so values may contain more of them.
+rem Copy the `section.key=value` entry in CFGLINE into .gitconfig.host, splitting on
+rem the FIRST `=` so values may contain more of them. Not passed as an argument: `call`
+rem would expand the percent signs in it.
 :copycfg
-set "CFGLINE=%~1"
 set "CFGKEY="
 set "CFGVAL="
-for /f "tokens=1* delims==" %%A in ("%~1") do (
+for /f "tokens=1* delims==" %%A in ("!CFGLINE!") do (
     set "CFGKEY=%%A"
     set "CFGVAL=%%B"
 )
@@ -130,6 +135,8 @@ rem (blank `helper =`) and names a host-only binary. Other credential.*
 rem keys (useHttpPath) still come across. See initialize.
 if /i "!CFGKEY:~0,11!"=="credential." if /i "!CFGKEY:~-7!"==".helper" exit /b 0
 rem Keys naming host binaries or host paths break inside the container.
+if /i "!CFGKEY!"=="core.editor" exit /b 0
+if /i "!CFGKEY!"=="sequence.editor" exit /b 0
 if /i "!CFGKEY!"=="core.pager" exit /b 0
 if /i "!CFGKEY:~0,6!"=="pager." exit /b 0
 if /i "!CFGKEY!"=="interactive.difffilter" exit /b 0
@@ -152,10 +159,16 @@ if /i "!CFGKEY:~0,9!"=="difftool." if /i "!CFGKEY:~-5!"==".path" exit /b 0
 if /i "!CFGKEY:~0,10!"=="mergetool." if /i "!CFGKEY:~-4!"==".cmd" exit /b 0
 if /i "!CFGKEY:~0,10!"=="mergetool." if /i "!CFGKEY:~-5!"==".path" exit /b 0
 if /i "!CFGKEY!"=="gpg.ssh.defaultkeycommand" exit /b 0
-if /i "!CFGKEY!"=="http.extraheader" exit /b 0
-if /i "!CFGKEY:~0,5!"=="http." if /i "!CFGKEY:~-12!"==".extraheader" exit /b 0
-git config -f "%DC%\.gitconfig.host" --add -- "!CFGKEY!" "!CFGVAL!" >nul
-if errorlevel 1 echo initialize: could not copy git config "!CFGKEY!" to "%DC%\.gitconfig.host". 1>&2
+rem Hold tokens or passwords as well.
+if /i "!CFGKEY:~-4!"=="pass" exit /b 0
+if /i "!CFGKEY:~-8!"=="password" exit /b 0
+if /i "!CFGKEY:~-5!"=="token" exit /b 0
+if /i "!CFGKEY:~-6!"=="secret" exit /b 0
+if /i "!CFGKEY:~-12!"==".extraheader" exit /b 0
+if /i "!CFGKEY:~-6!"==".proxy" if defined CFGVAL if not "!CFGVAL:@=!"=="!CFGVAL!" exit /b 0
+rem No key in the message, and none from git: it may hold a URL. A key with a `=` in it ends up here.
+git config -f "%DC%\.gitconfig.host" --add -- "!CFGKEY!" "!CFGVAL!" >nul 2>nul
+if errorlevel 1 echo initialize: could not copy one git setting to "%DC%\.gitconfig.host". 1>&2
 exit /b 0
 
 rem Remove one path whatever type it currently has, without ever following a

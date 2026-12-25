@@ -101,6 +101,10 @@ This is a **HACS custom integration, not a pip package** — there is intentiona
   `pyrightconfig.json` scopes the type-check to `custom_components/llm_middleman` + `tests`.
 - `justfile` — the task runner; every routine command has a recipe.
 - `.claude/` — project hooks and settings (committed, except `settings.local.json`).
+  They refuse to read `.env`, and any `cat`, `head`, `tail` or `grep` with a word that
+  starts with `.env`: search for such text with the Grep tool.
+  Other commands still reach `.env` (`grep -r KEY .`, `cat .e*`, `nl .env*`). Only Claude
+  Code's sandbox can stop them, so don't run them.
 - `.agents/skills/` — project skills and slash commands; `.claude/skills` is a symlink to it.
   Keep instructions in this file: a `CLAUDE.md` or `CLAUDE.local.md` makes Claude Code
   stop reading `AGENTS.md`.
@@ -137,15 +141,17 @@ Run `just` (or `just --list`) to see everything. The core loop:
 - `just lock-check` — verify `uv.lock` is current.
 - `just lint` / `just lint-fix` — ruff check (with autofix).
 - `just fmt` / `just fmt-check` — ruff format.
-- `just typecheck` — basedpyright (strict).
+- `just typecheck` — basedpyright (strict) + ty.
 - `just pre-commit` — run all pre-commit hooks across the repo.
 
 Prefer the recipe over the raw command so behavior matches CI.
 
 ## Hard rules
 
-These are non-negotiable. A project hook (`.claude/hooks/deny-guardrails.sh`)
-deterministically blocks the worst of them, but the responsibility is yours.
+These are non-negotiable. In Claude Code, `.claude/hooks/deny-guardrails.sh` blocks
+the worst of them, but only if `jq` is installed and the session started at the
+repository root (a session started in a subfolder does not load `.claude/settings.json`).
+Other harnesses rely on you, so the responsibility is always yours.
 
 1. **Never commit directly to `main`.** Branch, push, open a PR.
 2. **Never force-push without explicit human confirmation**, and then only

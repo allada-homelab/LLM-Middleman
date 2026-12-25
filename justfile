@@ -6,10 +6,24 @@ default:
     @just --list
 
 # Install deps (all groups + extras) and git hooks.
-install:
+install: && install-hooks
     uv sync --locked --all-groups --all-extras
-    uv run pre-commit install
-    uv run pre-commit install --hook-type post-checkout --hook-type post-merge
+
+# The host, every dev container and every worktree share the hooks, so they start through uv:
+# the interpreter that pre-commit writes into them exists on one side only.
+# Install the git hooks.
+install-hooks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    uv run --frozen pre-commit install -t pre-commit -t post-checkout -t post-merge
+    # A git client started from the desktop has a short PATH, so add the folders uv installs to.
+    start='PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"; command -v uv > /dev/null && exec uv run --frozen pre-commit "${ARGS[@]}"; echo "git hook: uv is not on PATH" >&2'
+    for name in pre-commit post-checkout post-merge; do
+        hook=$(git rev-parse --git-path "hooks/$name")
+        text=$(line="$start" awk '/^if \[ -x "\$INSTALL_PYTHON" \]/ { print ENVIRON["line"] } { print }' "$hook")
+        grep -q 'exec uv run' <<<"$text" || { echo "pre-commit changed its hook script: $hook" >&2; exit 1; }
+        printf '%s\n' "$text" > "$hook"
+    done
 
 # Sync deps to the lockfile.
 sync:

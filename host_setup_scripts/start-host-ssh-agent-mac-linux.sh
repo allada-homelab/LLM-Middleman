@@ -32,17 +32,23 @@ setup_ssh_agent() {
   local agent_status=0
   ssh-add -l >/dev/null 2>&1 || agent_status=$?
 
-  # 0 = agent running with keys
+  # 0 = agent running with keys. A key that was asked for must be one of them.
   if [ "$agent_status" -eq 0 ]; then
-    echo "[setup-ssh-agent] Agent already running with keys."
-    return 0
+    local fingerprint=""
+    if [ -n "$key" ]; then
+      fingerprint=$(ssh-keygen -lf "$key" 2>/dev/null | cut -d ' ' -f 2) || true
+    fi
+    if [ -z "$key" ] || { [ -n "$fingerprint" ] && ssh-add -l | grep -F "$fingerprint" >/dev/null; }; then
+      echo "[setup-ssh-agent] Agent already running with ${key:-keys}."
+      return 0
+    fi
   fi
 
   # 2 = no agent contactable — start one
   if [ "$agent_status" -eq 2 ]; then
     echo "[setup-ssh-agent] No agent found, starting one..."
     local agent_out
-    agent_out=$(ssh-agent -s) || { echo "[setup-ssh-agent] Failed to start ssh-agent."; return 1; }
+    agent_out=$(ssh-agent -s) || { echo "[setup-ssh-agent] Failed to start ssh-agent." >&2; return 1; }
     eval "$agent_out" >/dev/null
 
     # Persist for other terminals (0700 dir, 0600 file, single-quoted values).
@@ -56,16 +62,16 @@ setup_ssh_agent() {
     chmod 600 "$agent_env"
   fi
 
-  # 1 = agent running, no keys loaded (or we just started a fresh agent)
+  # The agent runs, but without the key(s) (or we just started a fresh agent)
   echo "[setup-ssh-agent] Adding key(s) (lifetime=${lifetime}s)..."
   if [ -n "$key" ]; then
-    ssh-add -t "$lifetime" "$key" || { echo "[setup-ssh-agent] Failed to add key: $key"; return 1; }
+    ssh-add -t "$lifetime" "$key" || { echo "[setup-ssh-agent] Failed to add key: $key" >&2; return 1; }
   else
-    ssh-add -t "$lifetime" || { echo "[setup-ssh-agent] Failed to add key(s)."; return 1; }
+    ssh-add -t "$lifetime" || { echo "[setup-ssh-agent] Failed to add key(s)." >&2; return 1; }
   fi
 
   echo "[setup-ssh-agent] Done. SSH_AUTH_SOCK=${SSH_AUTH_SOCK}"
 }
 
-setup_ssh_agent "$@"
-unset -f setup_ssh_agent
+# `unset` on its own at the end would hide a failure from the caller.
+if setup_ssh_agent "$@"; then unset -f setup_ssh_agent; else unset -f setup_ssh_agent; return 1; fi

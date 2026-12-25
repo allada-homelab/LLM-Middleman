@@ -8,14 +8,15 @@
 # Bumping: set VERSION, then take the linux checksums from
 # https://downloads.claude.ai/claude-code-releases/$VERSION/manifest.json after
 # verifying manifest.json.sig (see https://code.claude.com/docs/en/setup, "Binary
-# integrity and code signing"). The 2.1.280 values below were copied from a manifest
+# integrity and code signing"). The 2.1.352 values below were copied from a manifest
 # whose signature verified against key 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE.
 set -euo pipefail
 
-# >= 2.1.277: earlier releases do not read AGENTS.md, this project's only agent guide.
-VERSION=2.1.280
-SHA256_X64=1e08503dbdf3c2cb0d706d32f3408277388d1c76ef108673e8fe42c1b322925b
-SHA256_ARM64=92f2b4fd05d0bdcf7b9a0d4e0ecef4a1e4b368b290cd8fd07cff9a50013f45a2
+# >= 2.1.281: earlier releases leave AGENTS.md, this project's only agent guide, out of the
+# first session in a new container.
+VERSION=2.1.352
+SHA256_X64=8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa
+SHA256_ARM64=c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588
 
 case "$(uname -m)" in
     x86_64) platform=linux-x64 sha256=$SHA256_X64 ;;

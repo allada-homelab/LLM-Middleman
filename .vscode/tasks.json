@@ -6,7 +6,18 @@
       "type": "shell",
       "command": "uv run basedpyright",
       "group": "test",
-      "problemMatcher": "$basedpyright",
+      "problemMatcher": {
+        "owner": "basedpyright",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^\\s*(.+):(\\d+):(\\d+) - (error|warning): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      },
       "presentation": { "reveal": "always", "panel": "shared", "clear": true }
     },
     {
