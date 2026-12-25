@@ -71,6 +71,19 @@ repos:
       # ty checks the project's configured scope ([tool.ty.src]), not the staged
       # files; it takes about a second, so it fits at commit time. basedpyright
       # (strict, slower) stays in CI and `just typecheck`.
+      # --all-extras: CI's `uv run --frozen pre-commit` syncs no extras, and ty must
+      # resolve imports of optional extras (e.g. `pretty`'s rich).
+      - id: ty
+        name: ty check
+        entry: uv run --frozen --all-extras ty check
+        pass_filenames: false
+        require_serial: true
+        language: system
+        types: [python]
+
+      # ty checks the project's configured scope ([tool.ty.src]), not the staged
+      # files; it takes about a second, so it fits at commit time. basedpyright
+      # (strict, slower) stays in CI and `just typecheck`.
       - id: ty
         name: ty check
         entry: uv run --frozen ty check

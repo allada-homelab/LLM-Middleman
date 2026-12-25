@@ -137,7 +137,7 @@ Run `just` (or `just --list`) to see everything. The core loop:
 - `just lock-check` — verify `uv.lock` is current.
 - `just lint` / `just lint-fix` — ruff check (with autofix).
 - `just fmt` / `just fmt-check` — ruff format.
-- `just typecheck` — basedpyright (strict).
+- `just typecheck` — basedpyright (strict) + ty.
 - `just pre-commit` — run all pre-commit hooks across the repo.
 
 Prefer the recipe over the raw command so behavior matches CI.

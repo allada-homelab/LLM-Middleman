@@ -25,8 +25,8 @@ for what makes that work and the rest of the container's contract.
 From the terminal, drive it with the `@devcontainers/cli` (no editor needed):
 
 ```bash
-npx -y @devcontainers/cli@0.87.0 up --workspace-folder .
-npx -y @devcontainers/cli@0.87.0 exec --workspace-folder . -- just test
+npx -y @devcontainers/cli@0.93.0 up --workspace-folder .
+npx -y @devcontainers/cli@0.93.0 exec --workspace-folder . -- just test
 ```
 
 Pass the **host** path to `--workspace-folder`; never prefix these with
@@ -53,7 +53,7 @@ Run these locally before pushing — CI runs the same checks:
 ```bash
 just lint        # ruff check
 just fmt-check   # ruff format --check
-just typecheck   # basedpyright (strict)
+just typecheck   # basedpyright (strict) + ty
 just test        # pytest
 ```
 
@@ -94,8 +94,8 @@ changelog section as the notes (skipped if the release already exists).
 
 Write tests test-first when fixing a bug (a failing test that reproduces it, then
 the fix). Keep new code fully type-annotated — `basedpyright` runs in strict mode
-and untyped defs will fail the gate. CI also runs `ty check` (the editor's language
-server) as a non-blocking step; its findings appear as PR annotations.
+and untyped defs will fail the gate. CI and `just typecheck` also run `ty check` (the editor's language
+server), which must pass too; its findings appear as PR annotations.
 
 ## Pull requests
 

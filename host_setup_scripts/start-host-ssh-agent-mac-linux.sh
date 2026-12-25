@@ -32,10 +32,16 @@ setup_ssh_agent() {
   local agent_status=0
   ssh-add -l >/dev/null 2>&1 || agent_status=$?
 
-  # 0 = agent running with keys
+  # 0 = agent running with keys. A key that was asked for must be one of them.
   if [ "$agent_status" -eq 0 ]; then
-    echo "[setup-ssh-agent] Agent already running with keys."
-    return 0
+    local fingerprint=""
+    if [ -n "$key" ]; then
+      fingerprint=$(ssh-keygen -lf "$key" 2>/dev/null | cut -d ' ' -f 2) || true
+    fi
+    if [ -z "$key" ] || { [ -n "$fingerprint" ] && ssh-add -l | grep -F "$fingerprint" >/dev/null; }; then
+      echo "[setup-ssh-agent] Agent already running with ${key:-keys}."
+      return 0
+    fi
   fi
 
   # 2 = no agent contactable — start one
@@ -56,7 +62,7 @@ setup_ssh_agent() {
     chmod 600 "$agent_env"
   fi
 
-  # 1 = agent running, no keys loaded (or we just started a fresh agent)
+  # The agent runs, but without the key(s) (or we just started a fresh agent)
   echo "[setup-ssh-agent] Adding key(s) (lifetime=${lifetime}s)..."
   if [ -n "$key" ]; then
     ssh-add -t "$lifetime" "$key" || { echo "[setup-ssh-agent] Failed to add key: $key"; return 1; }

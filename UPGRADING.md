@@ -60,3 +60,45 @@ for the affected files.
 Template releases that require manual steps (renames, moved files) are called out in
 the template's release notes / CHANGELOG. Some are automated via Copier `_migrations`
 and run during `copier update`; the rest are documented per release.
+
+### v0.32.6
+
+- No library-facing changes.
+
+### v0.33.0
+
+- pytest moves to pytest 9's native `[tool.pytest]` table with `strict = true`.
+  Duplicate parametrize ids now fail collection: give those cases explicit `ids=`.
+
+### v0.34.0
+
+- ty is the editor language server and a non-blocking CI step; basedpyright stays
+  the gate. If `uv run ty check` reports findings the project already had, record
+  them so the step only shows new ones: add `baseline = "ty-baseline.json"` under
+  `[tool.ty]`, run `uv run ty check --update-baseline`, and add
+  `/ty-baseline.json linguist-generated=true` to `.gitattributes`. Re-run
+  `--update-baseline` after fixing or renaming baselined code (preview feature).
+
+### v0.35.0
+
+- `ty check` now blocks CI and runs in `just typecheck`, next to basedpyright.
+  Before updating, clear the project's ty findings, or keep a `ty-baseline.json`
+  (see v0.34.0) so only new findings fail. Fix code first; mirror basedpyright's
+  excludes, `extraPaths` and per-path rule settings in `[tool.ty.*]` rather than
+  turning rules off. ty ignores code-qualified `# type: ignore[x]`: add
+  `# ty: ignore[rule]` beside it. Re-run basedpyright after `ty check --fix`,
+  which can remove a `cast` basedpyright still needs.
+
+### v0.36.0
+
+- pre-commit runs `ty check` on commit (a local hook, like ruff). A project whose
+  ty CI step already passes needs nothing else.
+
+### v0.38.0
+
+- ty turns on eight off-by-default rules (`[tool.ty.rules]`) and fails on
+  warnings (`[tool.ty.terminal] error-on-warning`), and ruff adds `ANN001`-`ANN003`,
+  `ANN201`/`ANN205`/`ANN206`, `SLF001` (not in tests), `PGH003`, `ISC001`, `N804`
+  and `N805`. Run `uv run ty check` and `uv run ruff check .` after updating and fix
+  what they report; a project that deliberately runs basedpyright below strict can
+  exempt paths from `ANN` in `per-file-ignores` instead.

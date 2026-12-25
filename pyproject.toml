@@ -28,7 +28,15 @@ dev = [
 ]
 
 [tool.uv]
-required-version = ">=0.8.0"
+# Floor the uv binary so contributors/CI/Docker resolve an identical uv.lock, understand
+# [tool.uv.audit] (>=0.11.3) and UV_MALWARE_CHECK=1 (>=0.11.16), and can *provision*
+# python_default (3.14). Set to a floor well below the series the
+# template's own CI and dev container pin (0.13.10).
+required-version = ">=0.11.16"
+# Resolve only releases at least 7 days old, matching Dependabot's cooldown: a
+# compromised release gets a week to be yanked before any re-lock can pick it up.
+# Needs an index serving PEP 700 upload-time (pypi.org; homelab proxpi >= 1.4.0a1).
+exclude-newer = "7 days"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

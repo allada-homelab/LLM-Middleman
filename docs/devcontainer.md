@@ -9,8 +9,8 @@ it before changing `.devcontainer/`.
 VS Code: *Reopen in Container*. From a terminal, the CLI does the same thing:
 
 ```bash
-npx -y @devcontainers/cli@0.87.0 up --workspace-folder .
-npx -y @devcontainers/cli@0.87.0 exec --workspace-folder . -- just test
+npx -y @devcontainers/cli@0.93.0 up --workspace-folder .
+npx -y @devcontainers/cli@0.93.0 exec --workspace-folder . -- just test
 ```
 
 `--workspace-folder` takes the **host** path. Never prefix these with `DOCKER_HOST=…`:
@@ -177,7 +177,7 @@ marker *before* running the command, so a plain `up` on the next attempt skips t
 step that failed and hands you a half-built container. Recover by recreating it:
 
 ```bash
-npx -y @devcontainers/cli@0.87.0 up --workspace-folder . --remove-existing-container
+npx -y @devcontainers/cli@0.93.0 up --workspace-folder . --remove-existing-container
 ```
 
 Two failures worth recognising by their message:
