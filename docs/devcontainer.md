@@ -9,8 +9,8 @@ it before changing `.devcontainer/`.
 VS Code: *Reopen in Container*. From a terminal, the CLI does the same thing:
 
 ```bash
-npx -y @devcontainers/cli@0.87.0 up --workspace-folder .
-npx -y @devcontainers/cli@0.87.0 exec --workspace-folder . -- just test
+npx -y @devcontainers/cli@0.93.0 up --workspace-folder .
+npx -y @devcontainers/cli@0.93.0 exec --workspace-folder . -- just test
 ```
 
 `--workspace-folder` takes the **host** path. Never prefix these with `DOCKER_HOST=…`:
@@ -40,19 +40,24 @@ Git over SSH works from both, through your host's SSH agent — see [SSH](#ssh).
    of every config it cannot see, which is every other project's, and `clean` deletes
    the whole store without taking the lock. uv never trims its cache on its own, so
    the shared `uv-cache` volume only grows: now and then run `uv cache prune` from
-   any one container (it waits for running uv commands rather than racing them), and
+   any one container (it waits for running uv commands rather than racing them, but only
+   those of the same uv minor version: stop containers with another one first), and
    never `uv cache clean`, which empties the cache for every project. Two
    writes do reach the host on purpose: `.devcontainer/initialize` (which runs *on*
-   the host) writes git-ignored files under `.devcontainer/`, and in a
-   normal checkout `post-create.sh` installs the pre-commit hooks into `.git/hooks`.
+   the host) writes git-ignored files under `.devcontainer/`, and `post-create.sh`
+   installs the git hooks, which the host shares (see [Git worktrees](#git-worktrees)).
 3. **Git works from a linked worktree**, not just the main checkout — see below.
 4. **`remoteUser` is non-root** (`vscode`) with `"updateRemoteUserUID": true`, so files
    you create in the container are owned by *you* on the host.
 5. **Feature versions are locked.** `devcontainer-lock.json` is committed; check it
-   with `up --frozen-lockfile`, which fails when a feature has drifted from the pinned
-   digests (this project's CI does not build the container). Dependabot's
+   with `devcontainer build --workspace-folder . --frozen-lockfile`, which fails when a
+   feature has drifted from the pinned digests (this project's CI does not build the
+   container). Dependabot's
    `devcontainers` ecosystem bumps features and the lock; regenerate it by hand by
-   running `up` with the pinned CLI and committing the result. The base image tag
+   running `build` without that flag, with the pinned CLI, and committing the result. `up`
+   does neither while a container exists, and that container keeps its old image, features,
+   mounts and `containerEnv`: after a change to `.devcontainer/`, run
+   `up --remove-existing-container`. The base image tag
    (`3-3.14-trixie`) pins the image major and Debian release but still
    takes patch rebuilds. The uv feature's `version` option is pinned (its default
    floats to `latest`) and nothing bumps it automatically.
@@ -88,13 +93,23 @@ host reaches the container on the next start, and it is git-ignored
 
 Three things to know:
 
-- Keys that name host binaries/paths or carry HTTP auth headers are **not** copied:
+- Keys that name host binaries/paths or carry credentials are **not** copied:
   `credential.helper` / `credential.<url>.helper` (VS Code forwards its own helper, and
   a copied `gh auth setup-git` block would wipe it with its blank `helper =`),
+  `core.editor`, `sequence.editor`,
   `core.pager`, `pager.*`, `interactive.diffFilter`, `core.hooksPath`,
   `core.excludesFile`, `core.sshCommand`, `core.askPass`, `gpg.program`,
-  `gpg.ssh.program`, `commit.template`, `http.extraHeader`, and `http.*.extraHeader`. Other `credential.*`
-  keys, such as `useHttpPath`, still come across. Everything else is copied verbatim,
+  `gpg.ssh.program`, `commit.template`, the drivers git runs on demand (`filter.*`,
+  `core.fsmonitor`, and the commands of diff, merge, difftool and mergetool),
+  `gpg.ssh.defaultKeyCommand`, `http.extraHeader`, `http.*.extraHeader`, every setting whose
+  name ends in `token`, `pass`, `password` or `secret` (so an `alias.bypass` too), a proxy
+  with an `@`, and any setting with a login in a URL, in its key or its value
+  (`user:password@`, or `user@` in an HTTP URL). A credential in any other form is not
+  recognized. `initialize.cmd` was never run on Windows, and it drops more: a setting with a
+  `=` in its key, and one with an HTTP URL in its key and an `@` in its value when no `/`
+  follows the host, such as `credential.https://host.username`. Other `credential.*`
+  keys, such as `useHttpPath`, still come across. Everything else is copied verbatim
+  (except a signing key's path, see [SSH](#ssh)),
   and a valueless boolean (`[core] bare`) is copied as `true`.
 - If `git config --global --includes --list` fails on the host, `initialize` stops
   rather than starting a container with no identity.
@@ -104,8 +119,8 @@ Three things to know:
 
 If the host has no `user.email` at all, `post-create.sh` says so and the container still
 builds; set it on the host and recreate the container. `post-create.sh` sets
-`core.autocrlf`, `core.eol`, `init.defaultBranch` and `core.editor` only when the host's
-config does not already set them.
+`core.autocrlf`, `core.eol` and `init.defaultBranch` only when the host's config does not
+already set them.
 
 ## SSH
 
@@ -113,6 +128,10 @@ The container gets your host's **SSH agent**, never your key files: nothing in h
 an agent in bypass mode included — can copy a private key out, only ask the agent to
 sign. `~/.ssh` in the container is a per-worktree named volume, not your host `~/.ssh`,
 so your host `~/.ssh/config` is not used either.
+
+That does not make the container a sandbox for code you do not trust. It can write the
+workspace and the repository's git directory, and your host runs files from both: git hooks
+and git config on any git command, and `.devcontainer/initialize` on the next `up`.
 
 - **VS Code** forwards its own agent into the container automatically when one is
   running on the host.
@@ -128,16 +147,20 @@ so your host `~/.ssh/config` is not used either.
 - **Stale socket.** The mount binds the socket *path* the host had when the container
   was created, re-resolved on every container start. If the host agent restarts at the
   same path, stop and start the container; if it comes back at a new path (a plain
-  `ssh-agent -s` picks a new one each time), recreate it with `--remove-existing-container`.
-  `post-start.sh` warns when the agent is dead or has no keys loaded.
+  `ssh-agent -s` picks a new one each time), recreate it with `--remove-existing-container`:
+  without its old path the container cannot start. `.devcontainer/initialize` warns on the host when
+  the existing container is bound to another path, and `post-start.sh` warns when the agent
+  is dead or has no keys loaded.
 - **Host keys.** github.com is verified against its published keys, pinned in
   `.devcontainer/ssh_known_hosts` (mounted at `/etc/ssh/ssh_known_hosts`; refresh it
   when GitHub rotates a key). `.devcontainer/initialize` stages your host's
   `~/.ssh/known_hosts` into `.devcontainer/.known_hosts.host` (mounted read-only as a
   second trust file), and new hosts are learned into the volume's own `known_hosts`.
 - **Commit signing** works through the agent with no host paths: set `gpg.format ssh`
-  and `user.signingKey "key::ssh-ed25519 AAAA…"` (the public key, inline). Nothing here
-  configures it for you.
+  and `user.signingKey "key::ssh-ed25519 AAAA…"` (the public key, inline). From a macOS
+  or Linux host, a path to a `.pub` file, or to a private key next to one, is copied in as
+  that inline form; without that `.pub` file, `initialize` warns. OpenPGP signing has no key
+  in here unless VS Code forwards your GPG agent; `initialize` warns about that too.
 
 
 
@@ -165,10 +188,13 @@ Two consequences inside the container:
   *prunable* in here. `post-create.sh` sets `gc.worktreePruneExpire never`, which stops
   `git gc` from removing them — but a bare `git worktree prune` ignores that setting
   and deletes the metadata immediately.
-- **`pre-commit` hooks are not installed from a worktree.** Hooks live in the shared
-  common dir, so installing them in here would repoint the parent repository's and
-  every sibling's hook at a `.venv` interpreter that exists in no host. `post-create.sh`
-  detects this and skips, telling you to commit from the host.
+- **The git hooks are shared.** They live in the common dir, so the host, every worktree
+  and every container run the same files. `just install-hooks` makes them start through
+  `uv run --frozen pre-commit`, so it does not matter which side installed them last. Each
+  side needs `uv` on `PATH`, in `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` or
+  `/usr/local/bin` (a git client started from the desktop often has a short `PATH`). Hooks
+  installed before template v0.42.0, or with a plain `pre-commit install`, may run only on
+  the side that installed them: run `just install` once, on any side.
 
 ## When the container fails to build
 
@@ -177,7 +203,7 @@ marker *before* running the command, so a plain `up` on the next attempt skips t
 step that failed and hands you a half-built container. Recover by recreating it:
 
 ```bash
-npx -y @devcontainers/cli@0.87.0 up --workspace-folder . --remove-existing-container
+npx -y @devcontainers/cli@0.93.0 up --workspace-folder . --remove-existing-container
 ```
 
 Two failures worth recognising by their message:

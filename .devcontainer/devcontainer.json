@@ -8,7 +8,8 @@
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 
-  "initializeCommand": ".devcontainer/initialize",
+  // An array: only then does the CLI turn the slash round on Windows. cmd.exe rejects it.
+  "initializeCommand": [".devcontainer/initialize"],
 
   // SSH: the host's agent, never its key files — anything in here (including
   // bypass-mode agents) can sign with the host key but not copy it. VS Code
@@ -78,8 +79,8 @@
     "ghcr.io/va-h/devcontainers-features/uv:1": { "version": "0.13.10", "shellautocompletion": true },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Local Feature: the official ghcr.io/anthropics/devcontainer-features/claude-code
-    // has no version option, and AGENTS.md is only read by Claude Code >= 2.1.277.
-    // The pinned version and its checksums live in claude-code/install.sh.
+    // has no version option. The pinned version, why it is that one, and its checksums
+    // live in claude-code/install.sh.
     "./claude-code": {}
   },
 
@@ -97,15 +98,18 @@
     "UV_PYTHON_PREFERENCE": "only-managed",
     "SHELL": "/usr/bin/zsh",
     // containerEnv, not remoteEnv: `docker exec` and agent processes must see it.
-    "SSH_AUTH_SOCK": "/ssh-agent.sock"
+    "SSH_AUTH_SOCK": "/ssh-agent.sock",
+    // Host path of the workspace: the host's Docker daemon resolves compose bind sources.
+    "LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
+    // Keeps .claude.json (account, MCP servers, folder trust) in the ~/.claude volume too.
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
   },
   "remoteEnv": {
     // uv tool shims and the `uv python install --default` python/python3 symlinks
     // live here; the image only adds it to PATH from an interactive rc file, which
     // lifecycle hooks and `devcontainer exec` never source. remoteEnv, not
     // containerEnv: only remoteEnv may reference ${containerEnv:PATH}.
-    "PATH": "/home/vscode/.local/bin:${containerEnv:PATH}",
-    "LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}"
+    "PATH": "/home/vscode/.local/bin:${containerEnv:PATH}"
   },
 
   "onCreateCommand": "sudo chown vscode:vscode /workspaces /home/vscode/.claude /home/vscode/.codex /home/vscode/.ssh /home/vscode/.cache /home/vscode/.cache/uv /home/vscode/.cache/pre-commit \"${containerWorkspaceFolder}/.venv\" && .devcontainer/post-create.sh",

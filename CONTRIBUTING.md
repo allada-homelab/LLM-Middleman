@@ -12,8 +12,7 @@ This project uses [uv](https://docs.astral.sh/uv/) for dependency management and
 just install     # uv sync --locked --all-groups --all-extras + install git hooks (pre-commit, post-checkout, post-merge)
 ```
 
-If you don't have `just`, the underlying commands are visible with `just --list`
-or in the `justfile`.
+If you don't have `just`, run the underlying commands from the `justfile`.
 
 ### Dev container
 
@@ -25,8 +24,8 @@ for what makes that work and the rest of the container's contract.
 From the terminal, drive it with the `@devcontainers/cli` (no editor needed):
 
 ```bash
-npx -y @devcontainers/cli@0.87.0 up --workspace-folder .
-npx -y @devcontainers/cli@0.87.0 exec --workspace-folder . -- just test
+npx -y @devcontainers/cli@0.93.0 up --workspace-folder .
+npx -y @devcontainers/cli@0.93.0 exec --workspace-folder . -- just test
 ```
 
 Pass the **host** path to `--workspace-folder`; never prefix these with
@@ -42,8 +41,12 @@ environment reaches your shell:
 
 ```bash
 . host_setup_scripts/start-host-ssh-agent-mac-linux.sh     # macOS / Linux
-./host_setup_scripts/start-host-ssh-agent-windows.ps1      # Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File host_setup_scripts/start-host-ssh-agent-windows.ps1  # Windows
 ```
+
+Both take the path of a key to add (first argument; `-KeyPath` on Windows). Keys that the
+macOS / Linux script adds leave the agent after an hour: source it again, or set
+`SSH_AGENT_LIFETIME` (seconds) before.
 
 
 ## Quality gates
@@ -53,7 +56,8 @@ Run these locally before pushing — CI runs the same checks:
 ```bash
 just lint        # ruff check
 just fmt-check   # ruff format --check
-just typecheck   # basedpyright (strict)
+just typecheck   # basedpyright (strict) + ty
+just coverage    # pytest + the coverage floor, as CI runs it
 just test        # pytest
 ```
 
@@ -63,6 +67,13 @@ Autofix and format in place:
 just lint-fix    # ruff check --fix
 just fmt         # ruff format
 ```
+
+If your machine uses another package index than `uv.lock` records, `uv run` rewrites every URL in
+the lock file. `UV_FROZEN=1 just test` prevents that. Don't export the variable: with uv 0.11 and
+the first 0.12 releases `just install` then fails.
+
+`git bisect` stops at a commit where the post-checkout hook fails. Run it as
+`git -c core.hooksPath=/dev/null bisect …`.
 
 Run the full pre-commit suite (the same hooks CI enforces):
 
@@ -94,8 +105,8 @@ changelog section as the notes (skipped if the release already exists).
 
 Write tests test-first when fixing a bug (a failing test that reproduces it, then
 the fix). Keep new code fully type-annotated — `basedpyright` runs in strict mode
-and untyped defs will fail the gate. CI also runs `ty check` (the editor's language
-server) as a non-blocking step; its findings appear as PR annotations.
+and untyped defs will fail the gate. CI and `just typecheck` also run `ty check` (the editor's language
+server), which must pass too; its findings appear as PR annotations.
 
 ## Pull requests
 

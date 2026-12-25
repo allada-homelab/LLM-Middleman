@@ -3,8 +3,8 @@
 # read-only mounts bind to exist, so Docker doesn't materialize one as a
 # directory, prepares the git plumbing the container needs to work in a linked
 # worktree, and gives the container a usable git identity. POSIX hosts execute
-# this script; on Windows, cmd.exe resolves `.devcontainer/initialize` to
-# initialize.cmd via PATHEXT.
+# this script; on Windows, `.devcontainer\initialize` resolves to initialize.cmd
+# via PATHEXT.
 set -eu
 # Every path below is resolved with `cd`; a CDPATH inherited from the host's
 # shell would silently redirect that.
@@ -53,7 +53,15 @@ if [ -d "$HOME/.gitconfig" ]; then
     echo "  that way during an earlier run. Remove it and start the container again." >&2
     exit 1
 fi
-[ -f "$HOME/.gitconfig" ] || : > "$HOME/.gitconfig"
+# Not when the config lives in the XDG file: git stops reading that one with `--global`
+# as soon as ~/.gitconfig exists.
+xdg_config="${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
+if [ ! -f "$xdg_config" ]; then
+    [ -f "$HOME/.gitconfig" ] || : > "$HOME/.gitconfig"
+elif [ ! -s "$HOME/.gitconfig" ]; then
+    # An earlier version of this script left an empty ~/.gitconfig on such hosts.
+    export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-$xdg_config}"
+fi
 
 # ---------------------------------------------------------------------------
 # Git worktree support
@@ -91,6 +99,15 @@ if ! git -C "$ws" rev-parse --git-dir >/dev/null 2>&1; then
     echo "  'git init' in the project first." >&2
     exit 1
 fi
+
+# A container keeps the agent socket it was created with and cannot start once that path
+# is gone, so this has to be said here. Not an exact match: Docker Desktop may list the
+# path with a prefix.
+for cid in $(docker ps -aq --filter "label=devcontainer.local_folder=$ws" 2>/dev/null); do
+    docker inspect -f '{{range .HostConfig.Binds}}{{println .}}{{end}}' "$cid" |
+        grep -qF -- "${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent.sock" ||
+        echo "initialize: WARNING the existing container is bound to another SSH agent socket and cannot start once that is gone — to switch, recreate it: devcontainer up --remove-existing-container" >&2
+done
 
 common=$(cd -- "$ws" && cd -- "$(git rev-parse --git-common-dir)" && pwd)
 gitdir=$(cd -- "$ws" && cd -- "$(git rev-parse --git-dir)" && pwd)
@@ -173,27 +190,35 @@ if [ ! -f "$gitconfig_host" ]; then
 fi
 chmod 600 "$gitconfig_host"
 
-# Captured first: POSIX sh has no pipefail, so a failing git on the left of a
+# Tried first: POSIX sh has no pipefail, so a failing git on the left of a
 # pipe would silently produce an empty copy — a container with no identity.
-if ! host_config=$(git -C "$ws" config --global --includes --list); then
+if ! git -C "$ws" config --global --includes --list > /dev/null; then
     echo "initialize: 'git config --global --includes --list' failed (see above); cannot write $gitconfig_host" >&2
     exit 1
 fi
+# One entry per line. With -z a newline ends the key and a NUL the entry, so a key may hold a
+# `=` and a value a newline. Those newlines become a control character that no config uses.
+sep=$(printf '\037')
+host_config=$(git -C "$ws" config --global --includes --list -z | LC_ALL=C tr '\n\000' '\037\n')
+signing_pub=$(git -C "$ws" config --global --includes --path user.signingkey || true)
+signing_pub="${signing_pub%.pub}.pub"
 
 # Skip spawning one `git config` per key when neither this script (its filter
-# rules) nor the host's effective global config has changed since the last run
-# (saves ~1-2s per `devc exec` on macOS).
-source_header="# source-cksum: $( { cat "$0"; printf '%s' "$host_config"; } | cksum)"
+# rules) nor the host's effective global config or signing key has changed since
+# the last run (saves ~1-2s per `devc exec` on macOS).
+source_header="# source-cksum: $( { cat "$0" "$signing_pub" 2>/dev/null || true; printf '%s' "$host_config"; } | cksum)"
 if [ "$(head -n 1 "$gitconfig_host" 2>/dev/null || true)" != "$source_header" ]; then
     gitconfig_tmp=$(mktemp)
     trap 'rm -f "$gitconfig_tmp"' EXIT
     chmod 600 "$gitconfig_tmp"
     printf '%s\n' "$source_header" > "$gitconfig_tmp"
 
-    printf '%s\n' "$host_config" | while IFS= read -r entry; do
+    # A URL with a login in it (user:password@, or for http a user@, which may be a token) never
+    # gets into the workspace tree, whether it is in the key or in the value.
+    printf '%s\n' "$host_config" | LC_ALL=C grep -Eiv "://[^/$sep]*:[^/$sep]*@|https?://[^/$sep]*@" | while IFS= read -r entry; do
         [ -n "$entry" ] || continue
         case "$entry" in
-            *=*) key=${entry%%=*} value=${entry#*=} ;;
+            *"$sep"*) key=${entry%%"$sep"*} value=${entry#*"$sep"} ;;
             # A valueless boolean (`[core] bare`) lists as a bare key; git reads it as true.
             *) key=$entry value=true ;;
         esac
@@ -208,22 +233,27 @@ if [ "$(head -n 1 "$gitconfig_host" 2>/dev/null || true)" != "$source_header" ];
             # helper receives, so they still come across.
             credential.helper | credential.*.helper) continue ;;
             # Name host binaries or host paths that do not exist inside the container.
-            core.pager | pager.* | interactive.difffilter | core.hookspath | core.excludesfile | core.sshcommand | core.askpass | gpg.program | gpg.ssh.program | commit.template) continue ;;
+            core.editor | sequence.editor | core.pager | pager.* | interactive.difffilter | core.hookspath | core.excludesfile | core.sshcommand | core.askpass | gpg.program | gpg.ssh.program | commit.template) continue ;;
             # Drivers git runs on demand. All of filter.* goes: a kept filter.lfs.required without git-lfs fails LFS checkouts.
             filter.* | core.fsmonitor | diff.external | diff.*.textconv | diff.*.command | merge.*.driver | difftool.*.cmd | difftool.*.path | mergetool.*.cmd | mergetool.*.path | gpg.ssh.defaultkeycommand) continue ;;
-            # May hold Bearer/PAT auth tokens; never copy into the workspace tree.
-            http.extraheader | http.*.extraheader) continue ;;
-            # `--list` is line-based, so a value containing a newline arrives as
-            # further lines that are not `section.key=value`. Warn and skip rather
-            # than feed git a bogus key: a failure here means no container at all.
-            *.*) ;;
-            *)
-                echo "initialize: skipping unparsable git config entry: $entry" >&2
-                continue
-                ;;
+            # Hold tokens or passwords as well.
+            *pass | *password | *token | *secret | *.extraheader) continue ;;
+            *.proxy) case "$value" in *@*) continue ;; esac ;;
+            # The container has no key files. Inline, the public key is enough: the agent signs.
+            user.signingkey) if [ -r "$signing_pub" ]; then value="key::$(cut -d ' ' -f 1,2 "$signing_pub")"; fi ;;
         esac
-        git config -f "$gitconfig_tmp" --add -- "$key" "$value" ||
-            echo "initialize: could not copy git config '$key' to $gitconfig_host" >&2
+        case "$value" in *"$sep"*) value=$(printf '%s' "$value" | LC_ALL=C tr '\037' '\n') ;; esac
+        # Only the section in the message, also from git: the rest of a key may hold a URL.
+        git config -f "$gitconfig_tmp" --add -- "$key" "$value" 2>/dev/null ||
+            echo "initialize: could not copy a git setting of the section '${key%%.*}' to $gitconfig_host" >&2
     done
     cat "$gitconfig_tmp" > "$gitconfig_host"
+fi
+if [ "$(git config -f "$gitconfig_host" gpg.format)" = ssh ]; then
+    case "$(git config -f "$gitconfig_host" user.signingkey)" in
+        key::* | ssh-*) ;;
+        */*) echo "initialize: WARNING there is no .pub file next to the key in user.signingkey — signing fails in the container (ssh-keygen -y prints the public key)" >&2 ;;
+    esac
+elif [ "$(git config -f "$gitconfig_host" --type=bool commit.gpgsign)" = true ]; then
+    echo "initialize: WARNING commit.gpgsign is on without gpg.format ssh — commits fail in the container unless VS Code forwards your GPG agent" >&2
 fi

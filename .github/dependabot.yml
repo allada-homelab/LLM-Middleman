@@ -1,4 +1,5 @@
-# Dependabot — auto-PRs for security advisories and routine version bumps.
+# Dependabot: PRs for routine version bumps. Security fixes come only once Dependabot alerts and
+# security updates are turned on in the repository (Settings, Advanced Security).
 #
 # Supply-chain hardening:
 #
@@ -16,13 +17,15 @@
 #
 # Every PR uses `prefix: "chore"` + `include: "scope"`, so Dependabot renders
 # `chore(deps): …` / `chore(deps-dev): …` titles — Conventional-Commits clean.
-# The `needs-review` label flags each PR as awaiting human eyes.
 
 version: 2
 updates:
   # Python dependencies (uv).
   - package-ecosystem: "uv"
     directory: "/"
+    # Raise a minimum version in pyproject.toml only when it rules the new release out. Each
+    # needless raise turns into a conflict when `copier update` changes a line next to it.
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: "weekly"
       day: "monday"
@@ -32,9 +35,6 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
-    labels:
-      - "deps"
-      - "needs-review"
     groups:
       python-minor-and-patch:
         update-types: ["minor", "patch"]
@@ -52,9 +52,6 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
-    labels:
-      - "deps"
-      - "needs-review"
     groups:
       actions-minor-and-patch:
         update-types: ["minor", "patch"]
@@ -72,14 +69,11 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
-    labels:
-      - "deps"
-      - "needs-review"
     groups:
       pre-commit-minor-and-patch:
         update-types: ["minor", "patch"]
 
-  # Devcontainer base image + features.
+  # Devcontainer Features. The base image is bumped by hand.
   - package-ecosystem: "devcontainers"
     directory: "/"
     schedule:
@@ -90,6 +84,3 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
-    labels:
-      - "deps"
-      - "needs-review"

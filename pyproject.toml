@@ -28,7 +28,19 @@ dev = [
 ]
 
 [tool.uv]
-required-version = ">=0.8.0"
+# Floor the uv binary so contributors/CI/Docker resolve an identical uv.lock, understand
+# [tool.uv.audit] (>=0.11.3) and UV_MALWARE_CHECK=1 (>=0.11.16), and can *provision*
+# python_default (3.14). Set to a floor well below the series the
+# template's own CI and dev container pin (0.13.10).
+required-version = ">=0.11.16"
+# Resolve only releases at least 7 days old, matching Dependabot's cooldown: a
+# compromised release gets a week to be yanked before any re-lock can pick it up.
+# Needs an index serving PEP 700 upload-time (pypi.org; homelab proxpi >= 1.4.0a1).
+# A security fix has to wait too. To lock one early, commit
+# `exclude-newer-package = { <package> = false }` below, run
+# `uv lock --upgrade-package <package>`. Once the release is a week old, remove the line and
+# run `uv lock`.
+exclude-newer = "7 days"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -49,12 +61,6 @@ skip_covered = true
 [tool.ty.environment]
 python-version = "3.14"
 
-[tool.ty.src]
-include = [
-    "custom_components/llm_middleman",
-    "tests",
-]
-
 [tool.ty.rules]
 # Off-by-default rules that cover basedpyright strict checks.
 missing-type-argument = "error"
@@ -71,6 +77,12 @@ dynamic-function-decorator-return = "error"
 # ignores) only block when warnings fail the run.
 error-on-warning = true
 
+[tool.ty.src]
+include = [
+    "custom_components/llm_middleman",
+    "tests",
+]
+
 [tool.ruff]
 target-version = "py314"  # lint against the minimum supported Python (requires-python >=3.14.2), not the dev runtime
 line-length = 120
@@ -80,6 +92,8 @@ line-length = 120
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
+# Normal punctuation in prose: a project description with one of these must not fail RUF001-003.
+allowed-confusables = ["–", "‘", "’", "×"]
 select = [
     "E",      # pycodestyle errors
     "W",      # pycodestyle warnings

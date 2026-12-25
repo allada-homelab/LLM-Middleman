@@ -11,9 +11,10 @@ Set up an isolated worktree for new work (branch name from `$ARGUMENTS`, else in
 
 1. Confirm the current tree is clean (`git status`); stash or commit first if not.
 2. Choose a branch name with a `feat/`, `fix/`, or `chore/` prefix. Never use `main`.
-3. Create a **sibling** worktree (outside this repo dir), replacing `/` in the
-   branch name with `-` so it stays flat:
-   `git worktree add "../$(basename "$PWD")-${branch//\//-}" -b "$branch"`
+3. Run `git fetch origin main`, so the branch starts from the current `main` and not from
+   what is checked out here. Then create a **sibling** worktree (outside this repo dir),
+   replacing `/` in the branch name with `-` so it stays flat:
+   `git worktree add "$(git rev-parse --show-toplevel)-${branch//\//-}" -b "$branch" --no-track origin/main`
 4. `cd` into it and install: `just install` (or `uv sync --locked --all-groups --all-extras`).
 5. Report the worktree path and branch.
 

@@ -4,6 +4,13 @@ repos:
     hooks:
       - id: check-added-large-files
       - id: check-merge-conflict
+        # By default it looks only during a git merge: never in CI, and never at the markers
+        # `copier update` leaves.
+        args: [--assume-in-merge]
+      # A merge can leave two `permissions` blocks there without a conflict. Claude Code then
+      # reads only the last one, and drops the whole file for a stray comma.
+      - id: check-json
+        files: ^\.claude/settings\.json$
       - id: check-toml
       - id: check-yaml
       - id: end-of-file-fixer
@@ -31,7 +38,14 @@ repos:
       - id: gitleaks
         alias: gitleaks-history
         name: Detect hardcoded secrets (git history)
-        entry: gitleaks git --redact --verbose
+        # --remerge-diff (git 2.36 or later): git shows no diff for a merge commit otherwise, so a
+        # secret typed while resolving a conflict passed. gitleaks stops reading at the first
+        # message from git and still passes, so the `git log` that it runs has to succeed on its
+        # own first, without a message. A URL in the message is cut: it can hold a token.
+        entry: >-
+          bash -o pipefail -c 'msg=$(git log -p -U0 "$@" 2>&1 >/dev/null | sed "s#://.*#://...#") ||
+          msg="git failed. $msg"; if [ -n "$msg" ]; then echo "Not scanned, because of git: $msg"; exit 1; fi;
+          gitleaks git --redact --verbose --log-opts="$*"' -- --all --remerge-diff
         stages: [manual]
 
   # Audits .github/workflows and dependabot.yml. Gated at medium, the same bar the
@@ -71,9 +85,11 @@ repos:
       # ty checks the project's configured scope ([tool.ty.src]), not the staged
       # files; it takes about a second, so it fits at commit time. basedpyright
       # (strict, slower) stays in CI and `just typecheck`.
+      # --all-extras: CI's `uv run --frozen pre-commit` syncs no extras, and ty must
+      # resolve imports of optional extras (e.g. `pretty`'s rich).
       - id: ty
         name: ty check
-        entry: uv run --frozen ty check
+        entry: uv run --frozen --all-extras ty check
         pass_filenames: false
         require_serial: true
         language: system

@@ -8,6 +8,9 @@ $sshAdd = Join-Path $env:SystemRoot "System32\OpenSSH\ssh-add.exe"
 if (-not (Test-Path $sshAdd)) {
     $sshAdd = "ssh-add"
 }
+$sshKeygen = $sshAdd -replace "ssh-add", "ssh-keygen"
+# Before PowerShell 7.6 a ~ reaches native commands as it is.
+if ($KeyPath -and (Test-Path $KeyPath)) { $KeyPath = Convert-Path $KeyPath }
 
 function Write-Status($msg) {
     if (-not $Quiet) { Write-Host "$prefix $msg" }
@@ -52,12 +55,20 @@ $null = & $sshAdd -l 2>&1
 $status = $LASTEXITCODE
 
 if ($status -eq 0) {
-    Write-Status "Agent already has keys loaded."
-    if (-not $Quiet) {
-        # Re-run to display the key list (first call was discarded)
-        & $sshAdd -l
+    # A key that was asked for must be one of them.
+    $loaded = -not $KeyPath
+    if ($KeyPath -and (Test-Path $KeyPath)) {
+        $fingerprint = ("$(& $sshKeygen -lf $KeyPath)" -split " ")[1]
+        $loaded = $fingerprint -and (& $sshAdd -l | Select-String -SimpleMatch $fingerprint -Quiet)
     }
-    exit 0
+    if ($loaded) {
+        Write-Status "Agent already has keys loaded."
+        if (-not $Quiet) {
+            # Re-run to display the key list (first call was discarded)
+            & $sshAdd -l
+        }
+        exit 0
+    }
 }
 
 if ($status -eq 2) {
@@ -66,10 +77,10 @@ if ($status -eq 2) {
     exit 1
 }
 
-# status 1: agent running, no keys.
+# The agent runs, but without the key(s).
 # Win32-OpenSSH persists keys in the Windows Registry via DPAPI and rejects `-t`
 # ("agent refused operation"); remove keys later with `ssh-add -D`.
-Write-Status "No keys loaded. Adding key(s)..."
+Write-Status "Adding key(s)..."
 
 $addArgs = @()
 if ($KeyPath) {

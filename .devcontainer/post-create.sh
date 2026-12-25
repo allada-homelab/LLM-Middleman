@@ -19,8 +19,7 @@ git config --get user.email > /dev/null ||
 git config --global --includes --get core.autocrlf &>/dev/null || git config --global core.autocrlf input
 git config --global --includes --get core.eol &>/dev/null || git config --global core.eol lf
 git config --global --includes --get init.defaultBranch &>/dev/null || git config --global init.defaultBranch main
-git config --global --includes --get core.editor &>/dev/null || git config --global core.editor "vim"
-git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '*' ||
+grep -Fxq '*' <<<"$(git config --global --get-all safe.directory 2>/dev/null)" ||
     git config --global --add safe.directory '*'
 # The container mounts the git common dir but not the host paths the sibling
 # worktrees live at, so a linked worktree that is alive and well on the host still
@@ -67,7 +66,7 @@ echo "==> Installing just as a uv tool..."
 # The justfile is the documented dev loop, so `just` has to exist in the container
 # that runs it. Pinned uv tool rather than a community feature — same approach the
 # template repo's own dev container uses.
-uv tool install rust-just==1.55.1
+uv tool install rust-just==1.59.0
 
 echo "==> Installing pre-commit hooks..."
 # A hooks dir we cannot write to means the container user's uid does not match the
@@ -75,30 +74,15 @@ echo "==> Installing pre-commit hooks..."
 # bare EACCES. `--git-path hooks` is load-bearing: in a worktree `.git` is a file
 # and the hooks live in the shared common dir, not `./.git/hooks`.
 hooks_dir=$(git rev-parse --path-format=absolute --git-path hooks)
-if [ ! -w "$hooks_dir" ]; then
+if [ -n "$(git config core.hooksPath || true)" ]; then
+    echo "post-create: WARNING core.hooksPath is set, and pre-commit does not install its hooks then" >&2
+elif [ ! -w "$hooks_dir" ]; then
     echo "post-create: $hooks_dir is not writable (uid mismatch between host and container user; see the devcontainer contract)" >&2
     exit 1
+else
+    # A linked worktree shares these hooks with the main checkout and the host. They start
+    # through uv, so every side can install them for all.
+    just install-hooks
 fi
-
-# Git hooks live in the COMMON dir, which a linked worktree shares with the parent
-# repository and every sibling worktree. Installing from in here would rewrite that
-# one shared hook to point at ${containerWorkspaceFolder}/.venv/bin/python, a path
-# that exists on no host; pre-commit's generated hook then exits 1 for the host and
-# for every sibling worktree at once. Only install when the hooks we would write are
-# this workspace's own.
-workspace=$(git rev-parse --show-toplevel)
-common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-case "$common_dir" in
-    "$workspace"/*)
-        uv run pre-commit install
-        uv run pre-commit install --hook-type post-checkout
-        uv run pre-commit install --hook-type post-merge
-        ;;
-    *)
-        echo "    Skipped: this is a linked worktree, and its hooks live in"
-        echo "    $common_dir, shared with the parent repository. Commit from the"
-        echo "    host, where the installed hook's interpreter actually exists."
-        ;;
-esac
 
 echo "==> Dev container setup complete!"

@@ -10,12 +10,17 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
 [ -z "$root" ] && exit 0
 
-# Bootstrap deps on first run (fail-open: a sync failure must not block the session).
-if [ ! -d "$root/.venv" ] && command -v uv >/dev/null 2>&1; then
+# deny-guardrails.sh allows everything when jq is missing, so say that it is off.
+command -v jq >/dev/null 2>&1 \
+    || echo "- WARNING: jq is not installed, so .claude/hooks/deny-guardrails.sh blocks nothing. Tell the user to install jq."
+
+# Bootstrap deps on first run (fail-open: a sync failure must not block the session). Look
+# for a dev tool, not for .venv: a failed sync leaves .venv behind without them.
+if [ ! -x "$root/.venv/bin/ruff" ] && command -v uv >/dev/null 2>&1; then
     # --all-extras matters: CI and basedpyright both assume extras are installed, so a
     # bare --all-groups sync leaves strict type-checking red on optional-extra imports.
     # --locked avoids silently rewriting uv.lock on session start.
-    echo "- .venv missing — running 'uv sync --locked --all-groups --all-extras'..."
+    echo "- .venv missing or incomplete — running 'uv sync --locked --all-groups --all-extras'..."
     uv sync --locked --all-groups --all-extras --project "$root" >/dev/null 2>&1 || echo "  WARNING: uv sync failed; run 'just install' manually."
 fi
 
@@ -32,8 +37,8 @@ if [ -f "$root/secrets/app_secret.txt.example" ] && [ ! -f "$root/secrets/app_se
 fi
 
 # One-line git status: branch + dirty-file count.
-branch=$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+branch=$(git -C "$root" branch --show-current 2>/dev/null || true)
 dirty=$( { git -C "$root" status --porcelain 2>/dev/null || true; } | wc -l | tr -d ' ')
-echo "- git: branch '$branch', $dirty uncommitted file(s)."
+echo "- git: branch '${branch:-(detached)}', $dirty uncommitted file(s)."
 
 exit 0
