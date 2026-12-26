@@ -1,10 +1,11 @@
 # Changes here will be overwritten by Copier; NEVER edit manually.
 # Re-render with `copier update`.
-_commit: v0.42.0
+_commit: v0.43.0
 _src_path: gh:allada-homelab/python-template
 author_email: davidanilallada@gmail.com
 author_name: David Allada
 ci_runner_default: homelab-runners
+ci_test_processes: 1
 description: Passthrough middleman service bridging Home Assistant Assist/Voice to
     an external LLM agent
 include_contract_tests: false

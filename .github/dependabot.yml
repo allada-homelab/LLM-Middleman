@@ -38,6 +38,10 @@ updates:
     groups:
       python-minor-and-patch:
         update-types: ["minor", "patch"]
+      # One pull request for all security fixes, major versions included.
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   # GitHub Actions in our workflows. They are SHA-pinned with a `# vX.Y.Z`
   # comment; Dependabot bumps the SHA and the comment together.
@@ -55,6 +59,9 @@ updates:
     groups:
       actions-minor-and-patch:
         update-types: ["minor", "patch"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   # pre-commit hook revs (.pre-commit-config.yaml), frozen to SHAs with a
   # `# frozen: vX.Y.Z` comment that Dependabot keeps in step.

@@ -8,7 +8,6 @@
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 
-  // An array: only then does the CLI turn the slash round on Windows. cmd.exe rejects it.
   "initializeCommand": [".devcontainer/initialize"],
 
   // SSH: the host's agent, never its key files — anything in here (including

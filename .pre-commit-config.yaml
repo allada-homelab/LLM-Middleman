@@ -2,6 +2,10 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
+      # Refuses a commit on main or master, for people and every agent. CI and
+      # `just pre-commit` skip it: they also run on main, where there is nothing to refuse.
+      - id: no-commit-to-branch
+        stages: [pre-commit]  # else `git switch main` and `git pull` fail too
       - id: check-added-large-files
       - id: check-merge-conflict
         # By default it looks only during a git merge: never in CI, and never at the markers
