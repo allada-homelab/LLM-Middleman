@@ -24,6 +24,6 @@ pkg_dist_name: llm-middleman
 project_name: LLM Middleman
 project_type: library
 python_default: '3.14'
-python_min: '3.13'
+python_min: '3.14'
 repo_name: LLM-Middleman
 repo_owner: allada-homelab
