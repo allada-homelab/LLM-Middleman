@@ -219,3 +219,15 @@ handle moved files during `copier update`.
 - A setup step that an update cannot add to your `README.md`: turn on Dependabot alerts and
   security updates (Settings → Advanced Security). Without them Dependabot opens version bumps
   but no security fixes.
+
+### v0.43.0
+
+- `python_min` now offers 3.14. If you raised `requires-python` to 3.14 by hand, pass
+  `-d python_min=3.14` to the update, and later updates keep it.
+- The git hooks refuse a commit on `main` or `master`. Create a branch first, or run
+  `SKIP=no-commit-to-branch git commit …` for the rare commit that has to go there. A script of
+  yours that commits on `main`, or runs `pre-commit run --all-files` there, needs that `SKIP` too.
+- The dev container's scripts for native Windows are gone: `.devcontainer/initialize.cmd` and
+  `host_setup_scripts/start-host-ssh-agent-windows.ps1`. They were never tested on Windows. The
+  update deletes both, with any edits you made to them. On Windows, clone the project inside
+  WSL and start the container from there.

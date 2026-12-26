@@ -2,9 +2,8 @@
 # Runs on the HOST before the container is created. Ensures the files the
 # read-only mounts bind to exist, so Docker doesn't materialize one as a
 # directory, prepares the git plumbing the container needs to work in a linked
-# worktree, and gives the container a usable git identity. POSIX hosts execute
-# this script; on Windows, `.devcontainer\initialize` resolves to initialize.cmd
-# via PATHEXT.
+# worktree, and gives the container a usable git identity. There is no version for
+# native Windows: keep the checkout inside WSL there.
 set -eu
 # Every path below is resolved with `cd`; a CDPATH inherited from the host's
 # shell would silently redirect that.

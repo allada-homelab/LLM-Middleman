@@ -35,18 +35,15 @@ Git over SSH in the container goes through your **host's SSH agent**; no key
 file is mounted. VS Code forwards the agent itself, and for the CLI
 `devcontainer.json` mounts the socket named by `SSH_AUTH_SOCK` when the container
 is created — see [docs/devcontainer.md](docs/devcontainer.md#ssh). So start the
-agent (with your key loaded) **before** `up`. If none is running, use the script
-for your platform. The macOS / Linux one must be *sourced*, so the agent's
-environment reaches your shell:
+agent (with your key loaded) **before** `up`. If none is running, use this script. It
+must be *sourced*, so the agent's environment reaches your shell:
 
 ```bash
-. host_setup_scripts/start-host-ssh-agent-mac-linux.sh     # macOS / Linux
-powershell -ExecutionPolicy Bypass -File host_setup_scripts/start-host-ssh-agent-windows.ps1  # Windows
+. host_setup_scripts/start-host-ssh-agent-mac-linux.sh
 ```
 
-Both take the path of a key to add (first argument; `-KeyPath` on Windows). Keys that the
-macOS / Linux script adds leave the agent after an hour: source it again, or set
-`SSH_AGENT_LIFETIME` (seconds) before.
+It takes the path of a key to add as its first argument. Keys that it adds leave the agent
+after an hour: source it again, or set `SSH_AGENT_LIFETIME` (seconds) before.
 
 
 ## Quality gates
@@ -74,6 +71,9 @@ the first 0.12 releases `just install` then fails.
 
 `git bisect` stops at a commit where the post-checkout hook fails. Run it as
 `git -c core.hooksPath=/dev/null bisect …`.
+
+A commit on `main` is refused: create a branch first. If one has to go there, run
+`SKIP=no-commit-to-branch git commit …`.
 
 Run the full pre-commit suite (the same hooks CI enforces):
 

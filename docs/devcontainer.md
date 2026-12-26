@@ -20,6 +20,9 @@ bind mount land owned by a phantom user.
 
 Git over SSH works from both, through your host's SSH agent — see [SSH](#ssh).
 
+On Windows, clone the project inside WSL and start the container from there. Native Windows
+does not work: `.devcontainer/initialize`, which runs on the host first, is a shell script.
+
 ## What the definition guarantees
 
 1. **No path spells the repository's directory name.** Everything uses
@@ -105,12 +108,9 @@ Three things to know:
   name ends in `token`, `pass`, `password` or `secret` (so an `alias.bypass` too), a proxy
   with an `@`, and any setting with a login in a URL, in its key or its value
   (`user:password@`, or `user@` in an HTTP URL). A credential in any other form is not
-  recognized. `initialize.cmd` was never run on Windows, and it drops more: a setting with a
-  `=` in its key, and one with an HTTP URL in its key and an `@` in its value when no `/`
-  follows the host, such as `credential.https://host.username`. Other `credential.*`
-  keys, such as `useHttpPath`, still come across. Everything else is copied verbatim
-  (except a signing key's path, see [SSH](#ssh)),
-  and a valueless boolean (`[core] bare`) is copied as `true`.
+  recognized. Other `credential.*` keys, such as `useHttpPath`, still come across.
+  Everything else is copied verbatim (except a signing key's path, see [SSH](#ssh)), and a
+  valueless boolean (`[core] bare`) is copied as `true`.
 - If `git config --global --includes --list` fails on the host, `initialize` stops
   rather than starting a container with no identity.
 - `includeIf "gitdir:…"` conditions are evaluated against **this** repository, so a
