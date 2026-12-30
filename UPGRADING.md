@@ -231,3 +231,17 @@ handle moved files during `copier update`.
   `host_setup_scripts/start-host-ssh-agent-windows.ps1`. They were never tested on Windows. The
   update deletes both, with any edits you made to them. On Windows, clone the project inside
   WSL and start the container from there.
+
+### v0.44.0
+
+- The git hooks now also run ShellCheck on shell scripts. Only an error fails, not a warning. If
+  you already have a `shellcheck` hook, the file now has two: delete one.
+- A test that takes longer than 5 minutes now ends the whole test run, also while it waits at a
+  breakpoint in an editor. If you need more, raise `faulthandler_timeout` in `pyproject.toml`.
+- `.claude/settings.json` now also refuses to read `.env` and `.env.local` outside the project,
+  for example in the main checkout of a worktree, and any `*.pem` or `*.key` in the project. For
+  one that agents may read, such as a public CA certificate, add `"Read(!certs/ca.pem)"` below
+  those lines.
+- The entries under `[tool.hatch.build.targets.sdist]` now start with `/`. Without it, `README.md`
+  also packs the one of every other folder. If you added entries, the update stops with a conflict
+  there: keep yours, and put a `/` in front of them.

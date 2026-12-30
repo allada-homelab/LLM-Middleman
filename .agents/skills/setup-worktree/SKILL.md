@@ -18,5 +18,8 @@ Set up an isolated worktree for new work (branch name from `$ARGUMENTS`, else in
 4. `cd` into it and install: `just install` (or `uv sync --locked --all-groups --all-extras`).
 5. Report the worktree path and branch.
 
+In the dev container the sibling folder is not on the host: recreating the container deletes
+it with every uncommitted change. Commit before that, or create the worktree on the host.
+
 Do not create the worktree inside the repo. Remove it when done with
 `git worktree remove <path>`.

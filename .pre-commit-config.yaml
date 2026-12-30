@@ -107,3 +107,12 @@ repos:
         language: system
         always_run: true
         stages: [post-checkout, post-merge]
+
+      # Errors only, so that style advice does not block a commit. The PyPI wheel holds the
+      # binary; the shellcheck-py git hook downloads it from GitHub.
+      - id: shellcheck
+        name: shellcheck
+        entry: uvx --from 'shellcheck-py==0.12.0.1' shellcheck --severity=error
+        language: system
+        types: [shell]
+        require_serial: true

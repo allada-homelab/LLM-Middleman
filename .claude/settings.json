@@ -23,6 +23,10 @@
     "deny": [
       "Read(./.env*)",
       "Read(!.env.example)",
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(*.pem)",
+      "Read(*.key)",
       "Bash(cat .env*)",
       "Bash(cat * .env*)",
       "Bash(cat */.env*)",

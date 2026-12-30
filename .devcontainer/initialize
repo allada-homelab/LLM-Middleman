@@ -119,10 +119,12 @@ mkdir -p "$ws/.venv"
 
 # Update only when needed so re-running `devcontainer up` / `devc exec` against a
 # running container never replaces the inode of a single-file bind mount (`.gitentry`
-# in a linked worktree).
+# in a linked worktree). A second run may start at the same moment: `ln -sfn` replaces
+# a link that it made meanwhile, where `ln -s` would follow it into the real .git, and
+# `rm` is only for a directory, which Docker creates for a missing bind source.
 if [ ! -L "$dc/.gitcommon" ] || [ "$(readlink "$dc/.gitcommon")" != "$common" ]; then
-    rm -rf "$dc/.gitcommon"
-    ln -s "$common" "$dc/.gitcommon"
+    [ ! -d "$dc/.gitcommon" ] || [ -L "$dc/.gitcommon" ] || rm -rf "$dc/.gitcommon"
+    ln -sfn "$common" "$dc/.gitcommon"
 fi
 
 # Branch on what `.git` actually IS, not on whether the git dir happens to equal
@@ -131,8 +133,8 @@ fi
 # directory symlink that Docker then refuses to mount over a file.
 if [ -d "$ws/.git" ]; then
     if [ ! -L "$dc/.gitentry" ] || [ "$(readlink "$dc/.gitentry")" != "$gitdir" ]; then
-        rm -rf "$dc/.gitentry"
-        ln -s "$gitdir" "$dc/.gitentry"
+        [ ! -d "$dc/.gitentry" ] || [ -L "$dc/.gitentry" ] || rm -rf "$dc/.gitentry"
+        ln -sfn "$gitdir" "$dc/.gitentry"
     fi
 else
     if [ -d "$dc/.gitentry" ] || [ -L "$dc/.gitentry" ]; then
