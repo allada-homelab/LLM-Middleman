@@ -119,12 +119,28 @@ mkdir -p "$ws/.venv"
 
 # Update only when needed so re-running `devcontainer up` / `devc exec` against a
 # running container never replaces the inode of a single-file bind mount (`.gitentry`
-# in a linked worktree). A second run may start at the same moment: `ln -sfn` replaces
-# a link that it made meanwhile, where `ln -s` would follow it into the real .git, and
-# `rm` is only for a directory, which Docker creates for a missing bind source.
+# in a linked worktree).
+#
+# A second run may start at the same moment and make the link between any two steps here, so
+# no step may follow a link into the real .git or take a link away. `rmdir` is for the empty
+# directory that Docker creates for a missing bind source; `rm -rf` on macOS can delete the
+# real .git through a link made meanwhile. The new link is renamed into place, because
+# `ln -sfn` on macOS deletes the old one first and fails when another run is faster. `mv` on
+# macOS also fails when the link there already leads to the target, so check the result.
+link() { # link <target> <name>
+    rmdir "$dc/$2" 2>/dev/null || true
+    new=$(mktemp -d "$dc/$2.XXXXXX")
+    ln -s "$1" "$new/$2"
+    # Into the folder: with "$dc/$2" as the target, `mv` would follow a link that is there.
+    mv -f "$new/$2" "$dc/" 2>/dev/null || true
+    rm -rf "$new"
+    if [ ! "$dc/$2" -ef "$1" ]; then
+        echo "initialize: cannot replace $dc/$2 with a link to $1. Remove it and start the container again." >&2
+        exit 1
+    fi
+}
 if [ ! -L "$dc/.gitcommon" ] || [ "$(readlink "$dc/.gitcommon")" != "$common" ]; then
-    [ ! -d "$dc/.gitcommon" ] || [ -L "$dc/.gitcommon" ] || rm -rf "$dc/.gitcommon"
-    ln -sfn "$common" "$dc/.gitcommon"
+    link "$common" .gitcommon
 fi
 
 # Branch on what `.git` actually IS, not on whether the git dir happens to equal
@@ -133,8 +149,7 @@ fi
 # directory symlink that Docker then refuses to mount over a file.
 if [ -d "$ws/.git" ]; then
     if [ ! -L "$dc/.gitentry" ] || [ "$(readlink "$dc/.gitentry")" != "$gitdir" ]; then
-        [ ! -d "$dc/.gitentry" ] || [ -L "$dc/.gitentry" ] || rm -rf "$dc/.gitentry"
-        ln -sfn "$gitdir" "$dc/.gitentry"
+        link "$gitdir" .gitentry
     fi
 else
     if [ -d "$dc/.gitentry" ] || [ -L "$dc/.gitentry" ]; then

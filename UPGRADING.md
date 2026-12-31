@@ -245,3 +245,45 @@ handle moved files during `copier update`.
 - The entries under `[tool.hatch.build.targets.sdist]` now start with `/`. Without it, `README.md`
   also packs the one of every other folder. If you added entries, the update stops with a conflict
   there: keep yours, and put a `/` in front of them.
+
+### v0.45.0
+
+- ruff adds the `ASYNC` rules, without `ASYNC109`. They report calls that block the event loop in an
+  `async` function, such as `time.sleep`, `subprocess.run` or `Path.read_text`. Run
+  `uv run ruff check .` after updating. To fix a report, use the async version, such as
+  `await asyncio.sleep(1)`, or move the call to a thread: `await asyncio.to_thread(path.read_text)`.
+  Where blocking does no harm, as in many tests, scripts and benchmarks, add `"ASYNC"` to the entry of
+  those files under `[tool.ruff.lint.per-file-ignores]`, or `# noqa: ASYNC240`, with the reported
+  code, to one line.
+- ruff also adds rules that find bugs: `DTZ`, `FAST003`, `PLE`, `PLW1510` and 20 single ones, listed
+  under `select` in `pyproject.toml`. `B008` is no longer ignored. `uv run ruff rule <code>` explains a
+  report. These can turn up in working code:
+  - `PLW1510`: `subprocess.run` without `check=`, so the script goes on when the command fails. Pass
+    `check=True`, which raises an error. Pass `check=False`, which is what ruff suggests, only where
+    the code reads `returncode` or a failure does no harm. Don't ignore the rule for the whole project
+    or a whole folder: that hides the commands whose failure nobody notices.
+  - `DTZ`: a date without a time zone, such as `datetime.now()`. Use `datetime.now(UTC)`. Python can't
+    compare a date that has a zone with one that has none, so change both sides.
+  - `FAST003`: the route has `{thread_id}`, but the function has no parameter of that name, so FastAPI
+    can answer every call with a 422. Give the parameter the name in the route. If the function does
+    not use it, add `# noqa: ARG001` instead of an underscore.
+  - `B008`: a call as a default, such as `at=datetime.now(UTC)`, runs only once, at import. Use `None`
+    as the default and make the call in the function. FastAPI's own, such as `Depends()`, are allowed.
+    For another framework that works this way, add the call, such as `"typer.Option"`, to
+    `extend-immutable-calls` in `pyproject.toml`.
+- ruff no longer reports `S603` (a `subprocess` call with a variable in it), nor `S607` (a program
+  without its full path) in `tests/`. A `# noqa` for one of them is now reported as unused:
+  `uv run ruff check --fix .` removes it, with any reason written behind it.
+- ty adds three rules. They need ty 1.5: with an older one, `ty check` fails with
+  ``Unknown rule `non-exhaustive-match` ``. `uv lock` alone keeps the old version, so run
+  `uv lock --upgrade-package ty`. Then run `uv run ty check` and fix what it reports:
+  - `division-by-zero`: the code divides by an integer that is 0, such as a counter that no line
+    raises. Raise the counter, or check for 0 first. The report can be wrong when a method raises the
+    counter, as in `self.n = 0; self.fill(); return 1 / self.n`: ty does not look into `fill`. If 0
+    can't happen there, or the division by zero is on purpose, add `# ty: ignore[division-by-zero]` to
+    the line.
+  - `non-exhaustive-match`: no `case` handles one of the possible values, for example a new member of an
+    enum. Add the `case`, or `case _: pass` if nothing should happen for the rest.
+  - `mismatched-enum-name`: in `Shade = Enum("Shadow", "LIGHT DARK")` the two names differ, and
+    `pickle` can't save a member of such an enum. Use the same name twice.
+- `[tool.ty.terminal]` is gone from `pyproject.toml`. ty fails on warnings without it.
