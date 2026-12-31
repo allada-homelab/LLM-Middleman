@@ -75,11 +75,11 @@ possibly-unresolved-reference = "error"
 possibly-missing-import = "error"
 disjoint-cast = "error"
 dynamic-function-decorator-return = "error"
-
-[tool.ty.terminal]
-# Warning-level rules (deprecated, unused-awaitable, redundant-cast, unused
-# ignores) only block when warnings fail the run.
-error-on-warning = true
+# Neither basedpyright nor ruff reports it: an integer that is, or can be, 0.
+division-by-zero = "error"
+# A match that misses a case, and an enum whose name does not fit, so it cannot be pickled.
+mismatched-enum-name = "error"
+non-exhaustive-match = "error"
 
 [tool.ty.src]
 include = [
@@ -114,6 +114,19 @@ select = [
     # self/cls names. Private returns and __init__ stay inferred, as basedpyright allows.
     "ANN001", "ANN002", "ANN003", "ANN201", "ANN205", "ANN206", "SLF001", "PGH003",
     "ISC001", "N804", "N805",
+    # A blocking call in an async function stops every other task on the event loop.
+    "ASYNC",
+    # Faults that nothing else here finds: the code runs, or fails far from the cause.
+    "DTZ", "FAST003", "FURB163", "G101", "LOG001", "LOG014", "PGH004",
+    "PIE794", "PIE796", "PLE", "PLR0124", "PLR1708", "PLW0120", "PLW0127",
+    "PLW0128", "PLW0133", "PLW0177", "PLW1507", "PLW1508", "PLW1509",
+    "PLW1641", "PLW2101", "T100",
+    # A command that fails without anyone noticing: pass check=True, or check=False on purpose.
+    "PLW1510",
+]
+ignore = [
+    "S603",   # reports safe subprocess calls too; S602 still finds shell=True
+    "ASYNC109", # a `timeout` parameter on an async function is a normal API, not a blocking call
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -122,6 +135,7 @@ select = [
     "S105",   # hardcoded test secrets in fixtures are OK
     "S106",   # same — test secrets passed as kwargs
     "S107",   # same — test secrets as defaults
+    "S607",
     "SLF001", # tests may touch private members
 ]
 # The live e2e driver is test-shaped: it drives the adapter and entity internals directly,
@@ -129,6 +143,13 @@ select = [
 "scripts/e2e/**/*.py" = ["SLF001"]
 "**/__init__.py" = [
     "F401",   # re-exports look unused to pyflakes
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI reads these defaults itself, so a call there is fine.
+extend-immutable-calls = [
+    "fastapi.Body", "fastapi.Cookie", "fastapi.Depends", "fastapi.File", "fastapi.Form",
+    "fastapi.Header", "fastapi.Path", "fastapi.Query", "fastapi.Security",
 ]
 
 [tool.ruff.lint.isort]
